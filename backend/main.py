@@ -1704,6 +1704,31 @@ def assistant_confirm(body: ConfirmIn, user=Depends(current_user)):
     return out
 
 
+@app.get("/api/assistant/conversations")
+def assistant_conversations(user=Depends(current_user)):
+    from . import assistant
+    with get_db() as conn:
+        return {"conversations": assistant.conversations(conn, user)}
+
+
+@app.get("/api/assistant/conversations/{sid}")
+def assistant_conversation(sid: int, user=Depends(current_user)):
+    from . import assistant
+    with get_db() as conn:
+        try:
+            return assistant.transcript(conn, user, sid)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+
+
+@app.delete("/api/assistant/conversations/{sid}")
+def assistant_forget(sid: int, user=Depends(current_user)):
+    from . import assistant
+    with get_db() as conn:
+        assistant.forget(conn, user, sid)
+    return {"ok": True}
+
+
 @app.get("/api/automations")
 def my_automations(user=Depends(current_user)):
     """The person's automations — always visible, and switchable by hand without the Assistant."""

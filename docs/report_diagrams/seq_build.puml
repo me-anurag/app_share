@@ -1,0 +1,64 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+skinparam sequenceMessageAlign center
+autonumber
+actor Owner
+participant "Phone app\n(PWA)" as UI
+participant "API server" as API
+participant "Limits" as LIM
+participant "Builder agent" as B
+participant "Data agent" as D
+participant "Access agent" as A
+participant "Design agent" as G
+participant "Validator" as V
+database "SQLite" as DB
+participant "Claude API" as C
+
+Owner -> UI : describes the app
+UI -> API : POST /api/agent/build
+API -> LIM : check budget and hourly limit
+LIM --> API : allowed
+API -> B : run(request)
+B -> C : messages + tools
+C --> B : tool calls: ask_data_agent, ask_access_agent
+par Data and Access in parallel
+  B -> D : brief
+  D -> C : design the fields
+  C --> D : submit_fields
+  D -> V : check_fields
+  V --> D : ok
+  D --> B : fields
+else
+  B -> A : brief
+  A -> DB : list_groups / search_people
+  DB --> A : real groups and people
+  A --> B : suggested shares and roles
+end
+B -> G : brief (+ fields when ready)
+G --> B : title, wording, look
+B -> V : save_app(spec)
+alt spec has errors
+  V --> B : list of errors
+  B -> C : errors returned as tool result
+  C --> B : corrected save_app
+  B -> V : save_app(corrected spec)
+end
+V --> B : valid, normalised spec
+B -> DB : INSERT app (status = draft)
+B --> API : reply text
+API --> UI : reply + app id
+UI --> Owner : preview of the new app
+
+@enduml

@@ -1,0 +1,126 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+skinparam linetype ortho
+entity "users" as users {
+  * id : INTEGER <<PK>>
+  --
+  * email : TEXT <<unique>>
+  * name : TEXT
+  title : TEXT
+  kind : TEXT
+  is_admin : INTEGER
+}
+entity "groups" as groups {
+  * id : INTEGER <<PK>>
+  --
+  * name : TEXT <<unique>>
+  kind : TEXT
+}
+entity "group_members" as gm {
+  * group_id : INTEGER <<FK>>
+  * user_id : INTEGER <<FK>>
+}
+entity "apps" as apps {
+  * id : INTEGER <<PK>>
+  --
+  * slug : TEXT <<unique>>
+  * owner_id : INTEGER <<FK>>
+  * title : TEXT
+  * spec : TEXT (JSON)
+  status : TEXT
+  link_access : TEXT
+}
+entity "permissions" as perms {
+  * id : INTEGER <<PK>>
+  --
+  * app_id : INTEGER <<FK>>
+  * principal_type : TEXT
+  * principal_id : INTEGER
+  * role : TEXT
+}
+entity "submissions" as subs {
+  * id : INTEGER <<PK>>
+  --
+  * app_id : INTEGER <<FK>>
+  user_id : INTEGER <<FK>>
+  guest_key : TEXT
+  * data : TEXT (JSON)
+  status : TEXT
+}
+entity "files" as files {
+  * id : INTEGER <<PK>>
+  --
+  * app_id : INTEGER <<FK>>
+  submission_id : INTEGER <<FK>>
+  * original_name : TEXT
+  * stored_path : TEXT
+  * size : INTEGER
+}
+entity "reviews" as reviews {
+  * submission_id : INTEGER <<PK, FK>>
+  --
+  * verdict : TEXT
+  * summary : TEXT
+  flags : TEXT
+}
+entity "notifications" as notes {
+  * id : INTEGER <<PK>>
+  --
+  * user_id : INTEGER <<FK>>
+  app_id : INTEGER <<FK>>
+  * kind : TEXT
+  read_at : TEXT
+}
+entity "agent_sessions" as sess {
+  * id : INTEGER <<PK>>
+  --
+  * user_id : INTEGER <<FK>>
+  * kind : TEXT
+  app_id : INTEGER <<FK>>
+  messages : TEXT (JSON)
+}
+entity "assistant_log" as alog {
+  * id : INTEGER <<PK>>
+  --
+  * session_id : INTEGER <<FK>>
+  * user_id : INTEGER <<FK>>
+  * role : TEXT
+  card_id : TEXT <<unique>>
+  status : TEXT
+}
+entity "automations" as autos {
+  * id : INTEGER <<PK>>
+  --
+  * user_id : INTEGER <<FK>>
+  app_id : INTEGER <<FK>>
+  * kind : TEXT
+  enabled : INTEGER
+}
+
+users ||--o{ apps : owns
+users ||--o{ gm
+groups ||--o{ gm
+apps ||--o{ perms
+apps ||--o{ subs
+users |o--o{ subs
+subs ||--o{ files
+subs ||--o| reviews
+users ||--o{ notes
+users ||--o{ sess
+sess ||--o{ alog
+users ||--o{ autos
+apps |o--o{ autos
+
+@enduml

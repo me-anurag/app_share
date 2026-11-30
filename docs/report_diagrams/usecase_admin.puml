@@ -1,0 +1,39 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+left to right direction
+actor "Workspace Admin" as Admin
+actor "Server Operator" as Op
+rectangle "AppShare: running the workspace" {
+  usecase "Import members\nand groups (CSV)" as A1
+  usecase "Choose the workspace\n(university, office, general)" as O0
+  usecase "Start / stop\nthe server" as O1
+  usecase "Connect phones\n(QR code, HTTPS address)" as O2
+  usecase "Set the AI key\nand provider" as O3
+  usecase "Monitor traffic, devices\nand AI spending" as O4
+  usecase "Follow an app's\nagent journey" as O5
+  usecase "Run the evaluation" as O6
+  usecase "Reset demo data" as O7
+}
+Admin -- A1
+Op -- O0
+Op -- O1
+Op -- O2
+Op -- O3
+Op -- O4
+Op -- O5
+Op -- O6
+Op -- O7
+
+@enduml

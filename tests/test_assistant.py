@@ -124,6 +124,35 @@ msgs = json.loads(connect().execute("SELECT messages FROM agent_sessions WHERE i
 told = [m["content"] for m in msgs if m["role"] == "user" and isinstance(m["content"], str) and "CONFIRMED" in m["content"]]
 expect(told, "on the next message the Assistant is told the person confirmed (it can't assume it)")
 
+print("\n== Conversations are kept: continue where you left off ==")
+sid = out["session_id"]
+L = k.get("/api/assistant/conversations").json()["conversations"]
+expect(L and L[0]["id"] == sid and L[0]["title"].startswith("Answer yes to the lab safety form") and L[0]["asked"] == 2,
+       "the conversation is listed, titled by its first message, newest first")
+items = k.get(f"/api/assistant/conversations/{sid}").json()["items"]
+expect([x["role"] for x in items] == ["me", "ai", "card", "me", "ai"], "the transcript comes back in order: message, reply, card, message, reply")
+expect(items[2]["status"] == "confirmed" and items[2]["result"], "a confirmed card is shown as done, with what happened")
+expect(other.get(f"/api/assistant/conversations/{sid}").status_code == 404 and
+       all(x["id"] != sid for x in other.get("/api/assistant/conversations").json()["conversations"]),
+       "nobody else can see or list Kabir's conversation")
+fake.scripts["assistant"] = [[tool("prepare_answers", app="AI Club workshop RSVP", answers={"session": "Afternoon"}, reason="t")], text("Card ready.")]
+fresh_out = k.post("/api/agent/assistant", json={"message": "Put me down for the afternoon AI Club session"}).json()
+cid = fresh_out["cards"][0]["id"]
+items = k.get(f"/api/assistant/conversations/{fresh_out['session_id']}").json()["items"]
+expect(items[-1]["role"] == "card" and items[-1]["status"] == "pending" and items[-1]["card"]["id"] == cid,
+       "a card not yet confirmed comes back still waiting — it can be confirmed after a reload")
+L = k.get("/api/assistant/conversations").json()["conversations"]
+expect(L[0]["id"] == fresh_out["session_id"] and L[0]["waiting"] == 1, "the list shows it first, with one card waiting")
+k.post("/api/assistant/confirm", json={"id": cid, "accept": False}).raise_for_status()
+expect(k.get(f"/api/assistant/conversations/{fresh_out['session_id']}").json()["items"][-1]["status"] == "cancelled",
+       "after Cancel the card is shown as cancelled")
+expect(other.delete(f"/api/assistant/conversations/{sid}").status_code == 200 and k.get(f"/api/assistant/conversations/{sid}").status_code == 200,
+       "someone else can't delete it")
+k.delete(f"/api/assistant/conversations/{fresh_out['session_id']}").raise_for_status()
+expect(k.get(f"/api/assistant/conversations/{fresh_out['session_id']}").status_code == 404 and
+       all(x["id"] != fresh_out["session_id"] for x in k.get("/api/assistant/conversations").json()["conversations"]),
+       "deleting a conversation removes it from the list for good")
+
 print("\n== Phase 3: owner actions (Dr. Mehta, through cards) ==")
 from datetime import datetime, timedelta  # noqa: E402
 c3 = connect()

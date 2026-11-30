@@ -1,0 +1,61 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+skinparam componentStyle uml2
+package "Client" {
+  [Phone app (PWA)] as PWA
+  [Service worker] as SW
+  [Control Center UI] as CCUI
+}
+package "AppShare server (FastAPI)" {
+  [API routes] as API
+  [Access control] as AC
+  [Spec engine and Validator] as SPEC
+  [Agents and tool loop] as AG
+  [Assistant] as ASST
+  [Guardrails] as GU
+  [Limits] as LIM
+  [Trace store] as TR
+  [Monitor] as MON
+  [Scheduler] as SCH
+}
+package "Control Center (launcher)" {
+  [Control server] as CC
+}
+database "SQLite" as DB
+folder "Uploads" as UP
+cloud "Claude API / Groq" as LLM
+
+PWA --> API : HTTPS / JSON
+SW ..> PWA : caches pages
+CCUI --> CC
+CC --> API : start / stop, status
+CC --> MON : live events (SSE)
+API --> AC
+API --> SPEC
+API --> AG
+API --> ASST
+ASST --> AG
+AG --> SPEC
+AG --> GU
+AG --> LIM
+AG --> TR
+AG --> LLM
+SCH --> AG : reminders
+SCH --> ASST : automations
+API --> DB
+API --> UP
+TR --> DB
+
+@enduml

@@ -1,0 +1,118 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+skinparam nodesep 40
+skinparam ranksep 50
+class User {
+  id : int
+  email : text
+  name : text
+  title : text
+  kind : text
+  is_admin : bool
+}
+class Group {
+  id : int
+  name : text
+  kind : text
+}
+class App {
+  id : int
+  slug : text
+  title : text
+  spec : JSON
+  status : draft | published | closed
+  link_access : restricted | org | public
+  --
+  effectiveRole(user) : Role
+}
+class Permission {
+  principal_type : user | group
+  principal_id : int
+  role : editor | viewer | submitter
+}
+class Submission {
+  id : int
+  data : JSON
+  status : text
+  guest_key : text
+  created_at : datetime
+}
+class File {
+  original_name : text
+  stored_path : text
+  size : int
+}
+class Review {
+  verdict : ok | check | problem
+  summary : text
+  flags : JSON
+}
+class Notification {
+  kind : text
+  title : text
+  read_at : datetime
+}
+class AgentSession {
+  kind : builder | insights | assistant
+  messages : JSON
+}
+class AssistantLogEntry {
+  turn : int
+  role : me | ai | err | card
+  card : JSON
+  status : pending | confirmed | ...
+}
+class Automation {
+  kind : remind_missing | digest | notify_at
+  params : JSON
+  enabled : bool
+  runs : int
+}
+class Journey {
+  id : text
+  request : text
+}
+class AgentRun {
+  agent : text
+  model : text
+  status : text
+  ms : int
+}
+class Step {
+  kind : llm | tool | validator | retry
+  tokens_in : int
+  tokens_out : int
+  cost : real
+}
+
+User "1" -- "*" App
+User "*" -- "*" Group
+App "1" *-- "*" Permission
+Permission "*" --> "1" User : grants to
+Permission "*" --> "1" Group : grants to
+App "1" *-- "*" Submission
+User "0..1" -- "*" Submission
+Submission "1" *-- "*" File
+Submission "1" *-- "0..1" Review
+User "1" -- "*" Notification
+User "1" -- "*" AgentSession
+AgentSession "1" *-- "*" AssistantLogEntry
+User "1" -- "*" Automation
+Automation "*" --> "0..1" App
+App "1" -- "0..1" Journey
+Journey "1" *-- "*" AgentRun
+AgentRun "1" *-- "*" Step
+
+@enduml

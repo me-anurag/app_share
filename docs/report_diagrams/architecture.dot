@@ -1,0 +1,32 @@
+digraph G {
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180, nodesep=0.5, ranksep=0.6];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+
+rankdir=TB; compound=true; nodesep=0.35; ranksep=0.55;
+node [shape=box, width=1.7];
+subgraph cluster_client { label="Presentation tier"; style=solid;
+  pwa [label="Phone app (PWA)\nHome, Create, Inbox,\napp page, owner page"];
+  asst [label="Assistant screen"];
+  ccui [label="Control Center UI\nLive, Monitor, Theater,\nFlow, Evaluation"];
+}
+subgraph cluster_server { label="Application tier (FastAPI, Python)"; style=solid;
+  api [label="REST API\nand SSE streams"];
+  acc [label="Access control"];
+  eng [label="Spec engine\nand Validator"];
+  ag [label="Agent layer\n(tool loop, 9 agents)"];
+  gu [label="Guardrails\nand limits"];
+  tr [label="Trace store\nand monitor"];
+  sch [label="Scheduler\n(reminders, automations)"];
+}
+subgraph cluster_data { label="Data tier"; style=solid;
+  db [shape=cylinder, label="SQLite\n(one file per workspace)"];
+  up [shape=folder, label="Uploaded files"];
+}
+llm [shape=box, style=rounded, label="Claude API\n(Groq optional)"];
+pwa -> api; asst -> api; ccui -> api [label=" status"];
+api -> acc; api -> eng; api -> ag;
+ag -> eng; ag -> gu; ag -> tr; sch -> ag;
+ag -> llm [label=" HTTPS"];
+acc -> db; eng -> db; tr -> db; api -> up;
+}

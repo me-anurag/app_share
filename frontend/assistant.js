@@ -9,8 +9,10 @@ function orb(size = 28, live = false) {
 }
 
 const Assistant = (() => {
-  let root = null, session = null, busy = false, thinkTimer = null;
-  try { session = +sessionStorage.getItem("appshare.asst") || null; } catch { /* private mode */ }
+  let root = null, session = null, busy = false, thinkTimer = null, loaded = false;
+  const KEY = "appshare.asst";
+  try { session = +localStorage.getItem(KEY) || null; } catch { /* private mode */ }
+  const remember = id => { try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch { /* private mode */ } };
   const THINKING = ["Looking at your apps…", "Checking the details…", "Working it out…", "Getting a card ready…"];
   const STARTERS = [
     { icon: "inbox", t: "Catch me up", s: "What's due, what's waiting", q: "What do I need to do?" },
@@ -30,7 +32,7 @@ const Assistant = (() => {
       <header class="asst-top">
         <button class="icon-btn" data-x aria-label="Close">${ic("back")}</button>
         <div class="asst-id">${orb(30)}<div><b>Assistant</b><span>Acts only when you confirm</span></div></div>
-        <button class="icon-btn" data-auto aria-label="Your automations" title="Your automations">${ic("clock")}</button>
+        <button class="icon-btn" data-list aria-label="Your conversations" title="Your conversations">${ic("list")}</button>
       </header>
       <div class="asst-body" id="asstBody">
         <div class="asst-hello" id="asstHello">
@@ -44,7 +46,8 @@ const Assistant = (() => {
       <form class="asst-ask" id="asstForm">
         <div class="asst-field"><textarea id="asstIn" rows="1" placeholder="Ask AppShare…" aria-label="Message the Assistant"></textarea>
           <button class="asst-send" id="asstGo" aria-label="Send" disabled>${ic("send")}</button></div>
-        <p class="asst-fine">Nothing is sent or changed until you press Confirm on a card.</p>
+        <p class="asst-fine"><span>Nothing is sent or changed until you press Confirm on a card.</span>
+          <button type="button" class="asst-new hidden" data-new>${ic("pencil")}New chat</button></p>
       </form>`;
     document.body.appendChild(root);
     const input = root.querySelector("#asstIn"), go = root.querySelector("#asstGo");
@@ -53,7 +56,8 @@ const Assistant = (() => {
     input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input.value); } });
     root.querySelector("#asstForm").onsubmit = e => { e.preventDefault(); send(input.value); };
     root.querySelector("[data-x]").onclick = () => history.state?.asst ? history.back() : close();
-    root.querySelector("[data-auto]").onclick = automations;
+    root.querySelector("[data-list]").onclick = conversations;
+    root.querySelector("[data-new]").onclick = () => { if (!busy) { fresh(); root.querySelector("#asstIn").focus(); } };
     root.querySelectorAll("[data-st]").forEach(b => b.onclick = () => {
       const s = STARTERS[+b.dataset.st];
       if (s.q) send(s.q); else { input.value = s.fill; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
@@ -63,12 +67,83 @@ const Assistant = (() => {
   }
 
   const convo = () => root.querySelector("#asstConvo");
+  /** A fresh conversation: nothing said earlier is carried over (shown on the welcome screen again). */
+  function fresh() {
+    session = null;
+    remember(null);
+    convo().innerHTML = "";
+    root.querySelector("#asstHello").classList.remove("gone");
+    root.querySelector("[data-new]").classList.add("hidden");
+  }
+  let quiet = false;                             // while a past conversation is being drawn: no animated scrolling per item
   function add(html) {
     root.querySelector("#asstHello").classList.add("gone");
+    root.querySelector("[data-new]").classList.remove("hidden");
     convo().insertAdjacentHTML("beforeend", html);
     const el = convo().lastElementChild;
-    requestAnimationFrame(() => el.scrollIntoView({ block: "end", behavior: "smooth" }));
+    if (!quiet) requestAnimationFrame(() => el.scrollIntoView({ block: "end", behavior: "smooth" }));
     return el;
+  }
+
+  /** Show a conversation as it was left: messages, replies, and each card with what became of it.
+      A card still waiting for Confirm can still be confirmed. */
+  async function show(id) {
+    let t;
+    try { t = await api(`/api/assistant/conversations/${id}`); }
+    catch { fresh(); return false; }
+    session = id; remember(id);
+    convo().innerHTML = "";
+    quiet = true;
+    t.items.forEach(x => {
+      if (x.role === "me") add(`<div class="msg me"><div class="bub">${esc(x.text || "")}</div></div>`);
+      else if (x.role === "ai") add(`<div class="msg ai"><span class="av">${orb(26)}</span><div class="bub">${said(x.text || "")}</div></div>`);
+      else if (x.role === "err") add(`<div class="msg ai"><span class="av">${orb(26)}</span><div class="bub err">${esc(x.text || "")}</div></div>`);
+      else if (x.role === "card") card(x.card, x.status, x.result);
+    });
+    quiet = false;
+    if (!t.items.length) fresh();
+    const body = root.querySelector("#asstBody");
+    requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+    return true;
+  }
+
+  /** Continue where the person left off: the conversation they were in, or their latest one. */
+  async function resume() {
+    loaded = true;
+    if (session && await show(session)) return;
+    try {
+      const { conversations: L } = await api("/api/assistant/conversations");
+      if (L.length) await show(L[0].id);
+    } catch { /* offline: start fresh */ }
+  }
+
+  const ago = secs => {
+    const m = Math.round((Date.now() / 1000 - secs) / 60);
+    return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(secs * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  };
+  async function conversations() {
+    const sh = sheet(`<div class="sheet-head"><h2>Conversations</h2><button class="icon-btn" data-close aria-label="Close">${ic("x")}</button></div>
+      <button class="btn ai block" id="cvNew">${ic("pencil")}New chat</button>
+      <div id="cvList" class="stack" style="margin-top:14px"><p class="muted">Loading…</p></div>
+      <button class="lrow cv-auto" id="cvAuto"><span class="ti">${ic("clock")}</span><div><div class="t">Automations</div>
+        <div class="m">Reminders and summaries you've set up</div></div><span class="end">${ic("chev")}</span></button>`);
+    sh.el.querySelector("#cvNew").onclick = () => { sh.close(); fresh(); root.querySelector("#asstIn").focus(); };
+    sh.el.querySelector("#cvAuto").onclick = () => { sh.close(); automations(); };
+    const box = sh.el.querySelector("#cvList");
+    async function draw() {
+      const { conversations: L } = await api("/api/assistant/conversations");
+      box.innerHTML = L.length ? `<div class="card list">${L.map(x => `<div class="cv-row ${x.id === session ? "on" : ""}">
+          <button class="grow" data-open="${x.id}"><b>${esc(x.title)}</b><span>${esc(ago(x.last))} · ${x.asked} message${x.asked === 1 ? "" : "s"}${x.waiting ? ` · <em>${x.waiting} waiting for you</em>` : ""}</span></button>
+          <button class="icon-btn" data-forget="${x.id}" aria-label="Delete this conversation">${ic("trash")}</button></div>`).join("")}</div>`
+        : `<p class="muted">No conversations yet.</p>`;
+      box.querySelectorAll("[data-open]").forEach(b => b.onclick = async () => { sh.close(); await show(+b.dataset.open); });
+      box.querySelectorAll("[data-forget]").forEach(b => b.onclick = async () => {
+        await api(`/api/assistant/conversations/${b.dataset.forget}`, { method: "DELETE" });
+        if (+b.dataset.forget === session) fresh();
+        draw();
+      });
+    }
+    draw();
   }
   const said = t => esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
 
@@ -84,11 +159,11 @@ const Assistant = (() => {
     try {
       const r = await api("/api/agent/assistant", { json: { message: text, session_id: session } });
       session = r.session_id;
-      try { sessionStorage.setItem("appshare.asst", session); } catch { /* private mode */ }
+      remember(session);
       think.remove();
       add(r.error ? `<div class="msg ai"><span class="av">${orb(26)}</span><div class="bub err">${esc(r.error)}</div></div>`
                   : `<div class="msg ai"><span class="av">${orb(26)}</span><div class="bub">${said(r.reply || "")}</div></div>`);
-      (r.cards || []).forEach(card);
+      (r.cards || []).forEach(c => card(c));
     } catch (e) {
       think.remove();
       add(`<div class="msg ai"><span class="av">${orb(26)}</span><div class="bub err">${esc(e.message)}</div></div>`);
@@ -98,7 +173,8 @@ const Assistant = (() => {
   }
 
   const CARD_ICON = { build: "sparkle", share: "users", submit: "send", status: "check", remind: "bell", deadline: "calendar", app_status: "lock", edit: "pencil", automation: "clock", automation_off: "clock" };
-  function card(c) {
+  const DONE = { confirmed: ["ok", "check"], cancelled: ["off", null], expired: ["off", "clock"], failed: ["bad", "x"], working: ["off", "clock"] };
+  function card(c, status = "pending", result = null) {
     const el = add(`<div class="acard"><div class="acard-h"><span class="ach-ic">${ic(CARD_ICON[c.kind] || "sparkle")}</span>
         <div><span class="ach-k">Ready for you to check</span><b>${esc(c.title)}</b></div></div>
         <dl>${c.rows.map(x => `<div><dt>${esc(x.label)}</dt><dd>${esc(x.value)}${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ""}</dd></div>`).join("")}</dl>
@@ -106,6 +182,15 @@ const Assistant = (() => {
         ${c.reason ? `<details class="acard-why"><summary>Why the Assistant chose this</summary><p>${esc(c.reason)}</p></details>` : ""}
         <div class="acard-acts"><button class="btn" data-no>Cancel</button><button class="btn primary" data-yes>${ic("check")}${esc(c.confirm_label || "Confirm")}</button></div></div>`);
     const settle = html => { el.querySelector(".acard-acts").outerHTML = `<div class="acard-done">${html}</div>`; };
+    if (status !== "pending") {
+      const [cls, icon] = DONE[status] || ["off", null];
+      const text = { confirmed: result || "Done.", cancelled: "Cancelled — nothing happened.", expired: "Expired — ask again if you still need it.",
+                     failed: result || "It couldn't be done.", working: "Was being handled." }[status] || status;
+      el.classList.add(cls);
+      el.querySelector(".ach-k").textContent = { confirmed: "Done", cancelled: "Cancelled", expired: "Expired", failed: "Couldn't be done" }[status] || "";
+      settle(`${icon ? ic(icon) : ""}<span>${esc(text)}</span>${status === "confirmed" && c.slug ? `<a class="btn sm" href="/a/${esc(c.slug)}">Open</a>` : ""}`);
+      return el;
+    }
     el.querySelector("[data-yes]").onclick = async e => {
       const b = e.currentTarget; b.disabled = true; b.innerHTML = `<span class="conn-spin"></span> Working…`;
       try {
@@ -149,11 +234,15 @@ const Assistant = (() => {
       history.pushState({ asst: true }, "", location.pathname + location.search + "#assistant");
     }
     const input = root.querySelector("#asstIn");
-    if (ask) send(ask);
-    else {
-      if (fill) { input.value = fill; input.dispatchEvent(new Event("input")); }
-      setTimeout(() => input.focus(), 250);
-    }
+    const go = () => {
+      if (ask) send(ask);
+      else {
+        if (fill) { input.value = fill; input.dispatchEvent(new Event("input")); }
+        setTimeout(() => input.focus(), 250);
+      }
+    };
+    // the first time it opens, continue the conversation the person was in (or their latest one)
+    if (!loaded) resume().then(go); else go();
   }
   function close() {
     if (!root) return;

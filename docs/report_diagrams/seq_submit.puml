@@ -1,0 +1,51 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+skinparam sequenceMessageAlign center
+autonumber
+actor Respondent
+participant "App page" as UI
+participant "API server" as API
+participant "Access control" as AC
+participant "Validator" as V
+database "SQLite + uploads" as DB
+participant "Review agent\n(background)" as R
+participant "Guard" as G
+participant "Claude API" as C
+
+Respondent -> UI : opens the shared link
+UI -> API : GET /api/a/{slug}
+API -> AC : effective role
+AC --> API : submitter
+API --> UI : app spec
+Respondent -> UI : fills in answers, attaches a file
+UI -> API : POST /api/a/{slug}/submit
+API -> AC : may this person submit?
+API -> V : check answers, file type and size,\ndeadline, places left
+alt rejected
+  V --> API : errors
+  API --> UI : message to fix
+else accepted
+  API -> DB : save submission and file
+  API --> UI : thank-you page
+  API ->> R : review in background
+  R -> G : scan file text for injection
+  G --> R : findings, fenced text
+  R -> C : assignment + answers + file text
+  C --> R : verdict and reasons
+  R -> G : review override
+  R -> DB : save review, notify owner
+end
+
+@enduml

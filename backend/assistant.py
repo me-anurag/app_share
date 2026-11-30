@@ -27,9 +27,7 @@ from .agents import REASON, _clip, _limit, _traced, run_loop
 from .spec import validate_spec
 
 MODEL = os.environ.get("APPSHARE_ASSISTANT_MODEL", agents.SPECIALIST_MODEL)
-PENDING = {}                     # card id → prepared action (waits for the person's Confirm; expires)
-PENDING_TTL = 15 * 60
-NEWS = {}                        # session id → what the person confirmed or cancelled, told to the Assistant next turn
+CARD_TTL = 2 * 60 * 60           # a prepared card can be confirmed for two hours (everything is checked again anyway)
 AUTO_KINDS = ("remind_missing", "digest", "notify_at")
 AUTO_LIMIT = 10                  # automations per person
 AUTO_MAX_RUNS = 60               # an automation stops by itself after this many runs
@@ -48,6 +46,26 @@ CREATE TABLE IF NOT EXISTS automations (
     last_result TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
+-- what the person sees of a conversation: their messages, the replies and the cards (with what became of each).
+-- Kept separately from the model's working memory, which is trimmed to the last few turns.
+CREATE TABLE IF NOT EXISTS assistant_log (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    turn INTEGER NOT NULL,
+    role TEXT NOT NULL,                 -- me | ai | err | card
+    text TEXT,
+    card_id TEXT UNIQUE,
+    card TEXT,                          -- the card as shown
+    payload TEXT,                       -- what Confirm will do
+    kind TEXT,
+    app_id INTEGER,
+    status TEXT,                        -- pending | confirmed | cancelled | expired | failed
+    result TEXT,
+    told INTEGER NOT NULL DEFAULT 0,    -- the Assistant has been told what became of it
+    ts REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS assistant_log_session ON assistant_log (session_id, turn, id);
 """
 
 SYSTEM = f"""You are the AppShare Assistant. You work for ONE person — the signed-in user — across every app they can
@@ -185,10 +203,13 @@ def _untrusted(text, source):
     return f
 
 
-def _expire():
-    now = time.time()
-    for k in [k for k, v in PENDING.items() if now - v["created"] > PENDING_TTL]:
-        PENDING.pop(k, None)
+def _turn(conn, session_id):
+    return conn.execute("SELECT COUNT(*) FROM assistant_log WHERE session_id = ? AND role = 'me'", (session_id,)).fetchone()[0]
+
+
+def log(conn, session, user_id, role, text):
+    conn.execute("INSERT INTO assistant_log (session_id, user_id, turn, role, text, ts) VALUES (?, ?, ?, ?, ?, ?)",
+                 (session["id"], user_id, _turn(conn, session["id"]) + (1 if role == "me" else 0), role, text, time.time()))
 
 
 def _missing(conn, app):
@@ -251,12 +272,14 @@ def handlers(conn, user, session):
         return None
 
     def card(kind, a, title, rows, payload, reason="", note=None, confirm_label="Confirm", cost=None):
-        _expire()
         cid = secrets.token_urlsafe(9)
         c = {"id": cid, "kind": kind, "title": title, "rows": rows, "note": note, "reason": _clip(reason, 300),
              "confirm_label": confirm_label, "cost": cost, "app": a["title"] if a else None, "slug": a["slug"] if a else None}
-        PENDING[cid] = {"user_id": user["id"], "session_id": session["id"], "kind": kind, "app_id": a["id"] if a else None,
-                        "payload": payload, "created": time.time(), "card": c}
+        conn.execute("INSERT INTO assistant_log (session_id, user_id, turn, role, card_id, card, payload, kind, app_id, status, ts) "
+                     "VALUES (?, ?, ?, 'card', ?, ?, ?, ?, ?, 'pending', ?)",
+                     (session["id"], user["id"], _turn(conn, session["id"]), cid, json.dumps(c, ensure_ascii=False),
+                      json.dumps(payload, ensure_ascii=False), kind, a["id"] if a else None, time.time()))
+        conn.commit()                    # saved now: the card survives a reload, and a server restart
         session.setdefault("cards", []).append(c)
         return {"prepared": True, "card": cid, "shows_the_person": {"title": title, "rows": rows, "note": note},
                 "status": "WAITING for the person to press Confirm. Nothing has happened yet. Don't say it's done."}
@@ -558,32 +581,115 @@ def handlers(conn, user, session):
             "prepare_edit": prepare_edit, "prepare_automation": prepare_automation, "prepare_automation_off": prepare_automation_off}
 
 
+KEEP_TURNS = 4                   # the model remembers the last few exchanges of a conversation, not all of it
+
+
+def _trim(messages):
+    """Keep the last KEEP_TURNS of the person's messages and everything after them. Cut only where the person spoke
+    (a plain-text turn), so a tool call is never separated from its result."""
+    starts = [i for i, m in enumerate(messages) if m.get("role") == "user" and isinstance(m.get("content"), str)]
+    if len(starts) > KEEP_TURNS:
+        del messages[:starts[-KEEP_TURNS]]
+
+
 def run(conn, user, session, text):
     _limit(user["id"], user["name"])
     session["cards"] = []
-    news = NEWS.pop(session["id"], None)           # what the person confirmed or cancelled since the last turn
+    said = text
+    # what became of the cards it prepared since the person's last message (it must never assume)
+    news = conn.execute("SELECT id, card, status, result FROM assistant_log WHERE session_id = ? AND role = 'card' AND told = 0 "
+                        "AND status IN ('confirmed', 'cancelled', 'failed') ORDER BY id", (session["id"],)).fetchall()
     if news:
-        text = "[Since your last message: " + " ".join(news) + "]\n\n" + text
+        lines = [f"the person {r['status'].upper()} “{json.loads(r['card'])['title']}”" + (f" — {r['result']}" if r["result"] else "") for r in news]
+        text = "[Since your last message: " + " ".join(lines) + "]\n\n" + text
+        conn.execute(f"UPDATE assistant_log SET told = 1 WHERE id IN ({','.join(str(r['id']) for r in news)})")
+    log(conn, session, user["id"], "me", said)
+    conn.commit()
+    _trim(session["messages"])
     h = handlers(conn, user, session)
-    reply = _traced("assistant", user["name"], text, None, lambda run_: run_loop(SYSTEM, TOOLS, h, session["messages"], text, run_, MODEL))
+    try:
+        reply = _traced("assistant", user["name"], text, None, lambda run_: run_loop(SYSTEM, TOOLS, h, session["messages"], text, run_, MODEL))
+    except agents.AgentError as e:
+        log(conn, session, user["id"], "err", str(e))
+        conn.commit()
+        raise
+    log(conn, session, user["id"], "ai", reply)
     agents.store_session(conn, session)
     return reply
+
+
+# --------------------------------------------------------------------------- conversations (what the person sees)
+
+def conversations(conn, user):
+    rows = conn.execute(
+        "SELECT l.session_id, MAX(l.ts) AS last, SUM(l.role = 'me') AS asked, "
+        "(SELECT text FROM assistant_log f WHERE f.session_id = l.session_id AND f.role = 'me' ORDER BY f.id LIMIT 1) AS first, "
+        "SUM(l.role = 'card' AND l.status = 'pending') AS waiting "
+        "FROM assistant_log l JOIN agent_sessions s ON s.id = l.session_id "
+        "WHERE l.user_id = ? AND s.user_id = ? AND s.kind = 'assistant' GROUP BY l.session_id ORDER BY last DESC LIMIT 40",
+        (user["id"], user["id"])).fetchall()
+    now = time.time()
+    return [{"id": r["session_id"], "title": _clip(r["first"] or "Conversation", 70), "last": r["last"], "asked": r["asked"],
+             "waiting": r["waiting"] if r["last"] and now - r["last"] < CARD_TTL else 0} for r in rows]
+
+
+def transcript(conn, user, session_id):
+    s = conn.execute("SELECT id FROM agent_sessions WHERE id = ? AND user_id = ? AND kind = 'assistant'", (session_id, user["id"])).fetchone()
+    if not s:
+        raise LookupError("No such conversation")
+    out, now = [], time.time()
+    order = {"me": 0, "ai": 1, "err": 1, "card": 2}
+    rows = conn.execute("SELECT * FROM assistant_log WHERE session_id = ?", (session_id,)).fetchall()
+    for r in sorted(rows, key=lambda r: (r["turn"], order.get(r["role"], 3), r["id"])):
+        if r["role"] == "card":
+            status = r["status"]
+            if status == "pending" and now - r["ts"] > CARD_TTL:
+                status = "expired"
+            out.append({"role": "card", "card": json.loads(r["card"]), "status": status, "result": r["result"]})
+        else:
+            out.append({"role": r["role"], "text": r["text"]})
+    return {"id": session_id, "items": out}
+
+
+def forget(conn, user, session_id):
+    if conn.execute("SELECT 1 FROM agent_sessions WHERE id = ? AND user_id = ? AND kind = 'assistant'", (session_id, user["id"])).fetchone():
+        conn.execute("DELETE FROM assistant_log WHERE session_id = ?", (session_id,))
+        conn.execute("DELETE FROM agent_sessions WHERE id = ?", (session_id,))
 
 
 # --------------------------------------------------------------------------- Confirm: the only way anything happens
 
 def confirm(conn, user, card_id, accept):
     """The person pressed Confirm (or Cancel) on a card. Only now is anything done — and everything is checked again."""
-    _expire()
-    p = PENDING.get(card_id)
-    if not p or p["user_id"] != user["id"]:
-        raise ValueError("This card has expired or isn't yours. Ask the Assistant again.")
-    PENDING.pop(card_id, None)
+    row = conn.execute("SELECT * FROM assistant_log WHERE card_id = ? AND role = 'card'", (str(card_id),)).fetchone()
+    if not row or row["user_id"] != user["id"] or row["status"] != "pending":
+        raise ValueError("This card has already been used, or isn't yours. Ask the Assistant again.")
+    if time.time() - row["ts"] > CARD_TTL:
+        conn.execute("UPDATE assistant_log SET status = 'expired' WHERE id = ?", (row["id"],))
+        conn.commit()
+        raise ValueError("This card is more than two hours old. Ask the Assistant again so it can check the details afresh.")
+    # claim the card first, so a double tap (or a second phone) can't run it twice
+    if conn.execute("UPDATE assistant_log SET status = 'working' WHERE id = ? AND status = 'pending'", (row["id"],)).rowcount != 1:
+        raise ValueError("This card is already being handled.")
+    conn.commit()
+    p = {"session_id": row["session_id"], "kind": row["kind"], "app_id": row["app_id"], "payload": json.loads(row["payload"]),
+         "card": json.loads(row["card"])}
     c = p["card"]
-    tell = lambda line: NEWS.setdefault(p["session_id"], []).append(line)
+
+    def settle(status, result):
+        conn.execute("UPDATE assistant_log SET status = ?, result = ? WHERE id = ?", (status, _clip(result, 500), row["id"]))
+        conn.commit()
     if not accept:
-        tell(f"the person CANCELLED the card “{c['title']}”; nothing happened.")
+        settle("cancelled", "nothing happened")
         return {"ok": True, "cancelled": True}
+    try:
+        return _perform(conn, user, p, c, settle)
+    except Exception as e:
+        settle("failed", str(e))
+        raise
+
+
+def _perform(conn, user, p, c, settle):
     M = _main()
     a = M.load_app(conn, p["app_id"]) if p["app_id"] else None
     pl = p["payload"]
@@ -679,7 +785,7 @@ def confirm(conn, user, card_id, accept):
         result = {"automation": pl["id"]}
     else:
         raise ValueError("Unknown card.")
-    tell(f"the person CONFIRMED “{c['title']}” — done: {done}")
+    settle("confirmed", done)
     monitor.emit("assistant_action", app_id=a["id"] if a else None, title=a["title"] if a else None, user=user["name"], kind=k)
     return {"ok": True, "done": done, "app": c.get("app"), "slug": c.get("slug"), **result}
 

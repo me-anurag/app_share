@@ -1,0 +1,24 @@
+digraph G {
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180, nodesep=0.5, ranksep=0.6];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+
+rankdir=TB; nodesep=0.3; ranksep=0.6;
+node [shape=box, width=1.5];
+owner [shape=plaintext, label="Owner's request"];
+b [label="Builder\n(lead, Opus)", penwidth=2];
+d [label="Data\n(fields, rules)"]; a [label="Access\n(groups, roles)"]; g [label="Design\n(wording, look)"]; s [label="Site\n(page blocks)"];
+v [label="Validator\n(plain code)", shape=box, style=dashed];
+owner -> b;
+b -> d; b -> a; b -> g; b -> s;
+d -> g [label=" fields", style=dashed];
+b -> v [label=" save_app"];
+subgraph cluster_after { label="After the app is shared"; style=solid;
+  i [label="Insights\n(questions)"]; r [label="Review\n(each submission)"]; m [label="Reminder\n(before deadline)"];
+}
+subgraph cluster_person { label="For each person"; style=solid;
+  as [label="Assistant\n(prepares cards)"];
+}
+as -> b [label=" build / edit", style=dashed];
+v -> i [style=invis]; v -> r [style=invis]; v -> m [style=invis];
+}

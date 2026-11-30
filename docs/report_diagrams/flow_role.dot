@@ -1,0 +1,21 @@
+digraph G {
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180, nodesep=0.5, ranksep=0.6];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+
+node [shape=box, width=2.6];
+s [shape=oval, label="Start: app, user"];
+a [shape=diamond, width=2.4, label="User is the\nowner?"];
+own [label="role = owner"];
+b [label="best = highest role from\ndirect shares and group shares"];
+c [shape=diamond, width=2.6, label="Link access is org\nor public and\nbest < submitter?"];
+d [label="best = submitter"];
+e [shape=diamond, width=2.6, label="App is a draft and\nbest < editor?"];
+none [label="role = none\n(app is hidden)"];
+r [label="role = best"];
+x [shape=oval, label="End"];
+s -> a; a -> own [label="yes"]; a -> b [label="no"];
+b -> c; c -> d [label="yes"]; c -> e [label="no"]; d -> e;
+e -> none [label="yes"]; e -> r [label="no"];
+own -> x; none -> x; r -> x;
+}

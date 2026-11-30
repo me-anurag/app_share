@@ -1,0 +1,96 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+skinparam groupInheritance 2
+
+abstract class Agent {
+  name : text
+  model : text
+  systemPrompt : text
+  tools : Tool[]
+  --
+  run(message) : reply
+}
+class ToolLoop <<control>> {
+  MAX_STEPS = 8
+  RETRY_WAITS = (2 s, 6 s)
+  --
+  runLoop(system, tools, handlers, messages)
+  callModel() : response
+  executeTool(call) : result
+}
+class Builder
+class DataAgent
+class DesignAgent
+class AccessAgent
+class SiteAgent
+class InsightsAgent
+class ReviewAgent
+class ReminderAgent
+class Assistant {
+  CARD_TTL = 2 h
+  KEEP_TURNS = 4
+  --
+  prepareCard(kind, payload)
+  confirm(cardId, accept)
+}
+class Validator <<plain code>> {
+  validateSpec(spec) : (clean, errors)
+  validateSubmission(spec, answers)
+}
+class Guard <<plain code>> {
+  scan(text) : findings
+  fence(text) : text
+  reviewOverride(verdict)
+  forbiddenFields(spec)
+}
+class Limits <<plain code>> {
+  dailyBudgetUSD
+  runsPerHourPerUser
+  --
+  check(user)
+}
+class Tracer {
+  journey(app)
+  llmStep(...)
+  toolStep(...)
+  redact(text)
+}
+class ProviderSwitch {
+  mode : claude | groq | mixed
+  modelFor(agent) : model
+}
+
+Agent <|-- Builder
+Agent <|-- DataAgent
+Agent <|-- DesignAgent
+Agent <|-- AccessAgent
+Agent <|-- SiteAgent
+Agent <|-- InsightsAgent
+Agent <|-- ReviewAgent
+Agent <|-- ReminderAgent
+Agent <|-- Assistant
+Assistant ..> Builder : builds and edits through
+note bottom of Builder
+  delegates to Data, Design,
+  Access and Site agents
+end note
+Agent ..> ToolLoop : runs in
+ToolLoop ..> ProviderSwitch
+ToolLoop ..> Limits
+ToolLoop ..> Tracer
+Builder ..> Validator : save_app
+ReviewAgent ..> Guard
+Assistant ..> Validator : on Confirm
+
+@enduml

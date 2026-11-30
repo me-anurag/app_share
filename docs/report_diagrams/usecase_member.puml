@@ -1,0 +1,45 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+left to right direction
+actor "Member" as Member
+actor "Guest\n(no account)" as Guest
+rectangle "AppShare: using shared apps" {
+  usecase "Sign in" as UC0
+  usecase "See apps shared\nwith me" as UC1
+  usecase "Read notifications\nand reminders" as UC2
+  usecase "Ask the Assistant" as UC15
+  usecase "Answer an app\n(submit a response)" as UC11
+  usecase "Play a quiz /\njoin a live quiz" as UC14
+  usecase "Confirm or cancel\na prepared card" as UC16
+  usecase "Set up an\nautomation" as UC17
+  usecase "Check access rights" as UCA
+  usecase "Upload a file" as UC12
+  usecase "Review the\nsubmission (AI)" as UC13
+}
+Member -- UC0
+Member -- UC1
+Member -- UC2
+Member -- UC15
+Member -- UC11
+Member -- UC14
+Guest -- UC11
+Guest -- UC14
+UC15 <.. UC16 : <<extend>>
+UC15 <.. UC17 : <<extend>>
+UC11 ..> UCA : <<include>>
+UC11 <.. UC12 : <<extend>>
+UC11 <.. UC13 : <<extend>>
+
+@enduml

@@ -910,3 +910,22 @@ body.auth-body { background-image: radial-gradient(130% 50% at 50% -8%, #fbe9dc 
 /* the Assistant's conversation scrolls inside the screen (a flex child needs min-height: 0 to scroll) */
 .asst-body { min-height: 0; -webkit-overflow-scrolling: touch; }
 .asst-top, .asst-ask { flex: none; }
+
+.asst-top .icon-btn + .icon-btn { margin-left: -6px; }
+
+.asst-fine { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.asst-new { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; padding: 2px 4px; font: inherit;
+  font-size: .76rem; font-weight: 650; color: var(--ai-ink); }
+.asst-new svg.ic { width: 13px; height: 13px; }
+
+/* conversations sheet */
+.cv-row { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 0; border-bottom: 1px solid var(--line); }
+.cv-row:last-child { border-bottom: none; }
+.cv-row > .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: none;
+  background: none; padding: 10px 12px; font: inherit; color: var(--ink); min-width: 0; }
+.cv-row > .grow b { font-weight: 650; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.cv-row > .grow span { font-size: .76rem; color: var(--ink-3); }
+.cv-row > .grow em { font-style: normal; font-weight: 650; color: var(--ai-ink); }
+.cv-row.on { background: var(--ai-soft); border-radius: 12px; }
+.cv-row.on > .grow b::before { content: "Current · "; color: var(--ai-ink); font-weight: 650; }
+.cv-auto { margin-top: 16px; width: 100%; }

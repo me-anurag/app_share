@@ -1,0 +1,32 @@
+digraph G {
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180, nodesep=0.5, ranksep=0.6];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+
+node [shape=box, width=2.8];
+s [shape=oval, label="Start: spec from agent,\ntemplate or edit"];
+a [shape=diamond, width=2.4, label="Is it a JSON\nobject?"];
+b [label="Read title, kind, colour,\nresponse rules; fill defaults"];
+c [shape=diamond, width=2.4, label="Title present?"];
+e1 [width=1.7, label="Add error"];
+d [shape=diamond, width=2.8, label="Dates valid and\nclose date in future?"];
+e2 [width=1.7, label="Add error"];
+e [shape=diamond, width=2.6, label="Statuses (if any):\n2-6 different names?"];
+e3 [width=1.7, label="Add error"];
+f [label="For each field: check type,\nlabel, options, place limits,\nfile types and size\n(add an error for each problem)"];
+g [shape=diamond, width=2.8, label="Any forbidden field?\n(password, card, OTP, ID)"];
+e4 [width=1.7, label="Add error"];
+h [shape=diamond, width=2.4, label="Error list\nempty?"];
+ok [label="Return clean, normalised spec"];
+no [label="Return the list of errors\n(sent back to the agent)"];
+x [shape=oval, label="End"];
+j1 [shape=point, width=0.05]; j2 [shape=point, width=0.05]; j3 [shape=point, width=0.05]; j4 [shape=point, width=0.05];
+{rank=same; c; e1} {rank=same; d; e2} {rank=same; e; e3} {rank=same; g; e4}
+s -> a; a -> b [label=" yes"]; a -> no [label=" no"];
+b -> c; c -> j1 [label=" yes", arrowhead=none]; c -> e1 [label="no"]; e1 -> j1 [arrowhead=none]; j1 -> d;
+d -> j2 [label=" yes", arrowhead=none]; d -> e2 [label="no"]; e2 -> j2 [arrowhead=none]; j2 -> e;
+e -> j3 [label=" yes", arrowhead=none]; e -> e3 [label="no"]; e3 -> j3 [arrowhead=none]; j3 -> f;
+f -> g; g -> j4 [label=" no", arrowhead=none]; g -> e4 [label="yes"]; e4 -> j4 [arrowhead=none]; j4 -> h;
+h -> ok [label=" yes"]; h -> no [label=" no"];
+ok -> x; no -> x;
+}

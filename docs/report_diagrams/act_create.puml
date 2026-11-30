@@ -1,0 +1,52 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+start
+:Owner opens **Create**;
+if (Start from a template?) then (yes)
+  :Pick a template;
+  :Create the app at once (no AI);
+else (no)
+  :Type what the app is for;
+  if (Budget and hourly limit OK?) then (yes)
+  else (no)
+    :Show "limit reached";
+    stop
+  endif
+  :Builder writes a brief;
+  fork
+    :Data agent designs the fields;
+  fork again
+    :Access agent finds groups and people;
+  end fork
+  :Design agent words the app and picks a look;
+  repeat
+    :Builder calls save_app;
+  repeat while (Validator finds errors?) is (yes)
+  ->no;
+  :Save the app as a private draft;
+endif
+:Owner checks the preview;
+if (Changes needed?) then (yes)
+  :Ask for changes in plain words;
+  note right: goes back through the Builder\nand the Validator
+else (no)
+endif
+:Open the Share dialog\n(pre-filled with the suggested groups);
+:Choose people, groups or link access and roles;
+:Publish;
+:Members see the app on their Home;
+stop
+
+@enduml

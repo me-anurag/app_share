@@ -1,0 +1,19 @@
+digraph G {
+rankdir=LR; nodesep=0.8; ranksep=1.6;
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+owner [shape=box, width=1.5, height=0.6, label="App Owner"];
+admin [shape=box, width=1.5, height=0.6, label="Workspace\nAdmin"];
+member [shape=box, width=1.5, height=0.6, label="Member /\nGuest"];
+llm [shape=box, width=1.5, height=0.6, label="Claude API"];
+sys [shape=circle, width=1.9, fixedsize=true, label="0\nAppShare\nSystem"];
+{rank=same; owner; admin; member}
+owner -> sys [label="app description,\nshare settings, questions"];
+sys -> owner [label="app preview, responses,\nanswers, notifications"];
+admin -> sys [label="member list (CSV)"];
+member -> sys [label="sign-in, answers, files"];
+sys -> member [label="shared apps, confirmations,\nreminders"];
+sys -> llm [label="prompts,\ntool results"];
+llm -> sys [label="replies,\ntool calls"];
+}

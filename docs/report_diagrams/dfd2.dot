@@ -1,0 +1,39 @@
+digraph G {
+rankdir=TB; nodesep=0.6; ranksep=0.55;
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+owner [shape=box, width=1.5, height=0.6, label="App Owner"];
+owner2 [shape=box, width=1.5, height=0.6, label="App Owner *"];
+llm [shape=box, width=1.5, height=0.6, label="Claude API"];
+p21 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.1</td></tr><hr/><tr><td>Check limits</td></tr></table>>];
+p22 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.2</td></tr><hr/><tr><td>Write brief<br/>(Builder)</td></tr></table>>];
+p23 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.3</td></tr><hr/><tr><td>Design fields<br/>(Data)</td></tr></table>>];
+p24 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.4</td></tr><hr/><tr><td>Find audience<br/>(Access)</td></tr></table>>];
+p25 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.5</td></tr><hr/><tr><td>Word and style<br/>(Design)</td></tr></table>>];
+p26 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.6</td></tr><hr/><tr><td>Validate spec<br/>(Validator)</td></tr></table>>];
+p27 [shape=box, style=rounded, margin=0.04, label=<<table border="0" cellborder="0" cellspacing="0" cellpadding="3"><tr><td>2.7</td></tr><hr/><tr><td>Save draft</td></tr></table>>];
+d1 [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td>D1</td><td sides="TBR" width="120">users, groups</td></tr></table>>];
+d2 [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td>D2</td><td sides="TBR" width="120">apps</td></tr></table>>];
+d6 [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td>D6</td><td sides="TBR" width="120">traces</td></tr></table>>];
+d7 [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td>D7</td><td sides="TBR" width="120">usage and budget</td></tr></table>>];
+{rank=same; owner; d7}
+{rank=same; p22; llm; d6}
+{rank=same; p23; p24; d1}
+{rank=same; p27; owner2}
+owner -> p21 [label="description"];
+d7 -> p21 [label="spend today,\nruns this hour"];
+p21 -> p22 [label="allowed request"];
+llm -> p22 [dir=both, label="prompt, brief"];
+p22 -> d6 [label="steps"];
+p22 -> p23 [label="brief"];
+p22 -> p24 [label="brief"];
+d1 -> p24 [label="groups, names\n(no emails)"];
+p23 -> p25 [label="fields"];
+p25 -> p26 [label="title, wording,\nlook"];
+p24 -> p26 [label="share\nsuggestions"];
+p26 -> p22 [label="errors\n(retry)", style=dashed];
+p26 -> p27 [label="clean spec"];
+p27 -> d2 [label="app (draft)"];
+p27 -> owner2 [label="preview"];
+}

@@ -1,0 +1,38 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+node "Phone (Android / iOS)" as phone {
+  artifact "AppShare PWA\n(browser, installed)" as pwa
+}
+node "Server laptop (Windows)" as laptop {
+  node "Python 3 runtime" {
+    artifact "uvicorn + FastAPI\nport 8000" as api
+    artifact "Control Center\nport 7000" as cc
+  }
+  database "appshare.db\n(SQLite)" as db
+  folder "data/<workspace>/uploads" as up
+}
+node "HTTPS tunnel\n(Tailscale Funnel or hotspot)" as tun
+cloud "Anthropic Claude API" as claude
+cloud "Groq API (optional)" as groq
+
+pwa -- tun : HTTPS
+tun -- api
+cc -- api : local HTTP
+api -- db
+api -- up
+api -- claude : HTTPS
+api -- groq : HTTPS
+
+@enduml

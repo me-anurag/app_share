@@ -1,0 +1,50 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+skinparam sequenceMessageAlign center
+autonumber
+actor Person
+participant "Assistant screen" as UI
+participant "API server" as API
+participant "Assistant agent" as AS
+participant "Claude API" as C
+database "SQLite" as DB
+
+Person -> UI : "Remind the people who haven't answered"
+UI -> API : POST /api/agent/assistant
+API -> AS : run(message)
+AS -> C : messages + read and prepare tools
+C --> AS : open_app, list_requests
+AS -> DB : read (with the person's own rights)
+DB --> AS : app, who has not answered
+C --> AS : prepare_reminder(...)
+AS -> DB : save card (status = pending)
+AS --> API : reply + card
+API --> UI : reply + card
+UI --> Person : shows the card with Confirm / Cancel
+note over Person, DB : Nothing has changed yet. The AI has no tool that acts.
+Person -> UI : presses Confirm
+UI -> API : POST /api/assistant/confirm
+API -> DB : claim card (pending -> working)
+API -> API : check everything again\n(rights, dates, places, who is missing)
+alt checks pass
+  API -> DB : perform the action
+  API -> DB : card status = confirmed
+  API --> UI : done
+else checks fail
+  API -> DB : card status = failed
+  API --> UI : reason
+end
+
+@enduml

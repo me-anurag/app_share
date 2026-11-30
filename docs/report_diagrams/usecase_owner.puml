@@ -1,0 +1,45 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+left to right direction
+actor "App Owner" as Owner
+rectangle "AppShare: owning an app" {
+  usecase "Sign in" as UC0
+  usecase "Describe and build\nan app" as UC1
+  usecase "Create from\na template" as UC2
+  usecase "Edit an app" as UC3
+  usecase "Validate app spec" as UCV
+  usecase "Share an app\n(person, group, link)" as UC4
+  usecase "Publish / close\nan app" as UC5
+  usecase "View responses\nand summary" as UC6
+  usecase "Export responses\n(CSV)" as UC8
+  usecase "Change request\nstatus" as UC9
+  usecase "Send reminders" as UC10
+  usecase "Ask questions about\nresponses (Insights)" as UC7
+}
+Owner -- UC0
+Owner -- UC1
+Owner -- UC2
+Owner -- UC3
+Owner -- UC4
+Owner -- UC5
+Owner -- UC6
+Owner -- UC8
+Owner -- UC9
+Owner -- UC10
+Owner -- UC7
+UC1 ..> UCV : <<include>>
+UC3 ..> UCV : <<include>>
+
+@enduml

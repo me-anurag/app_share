@@ -1,0 +1,48 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+start
+:Open the link;
+if (Signed in or app is public?) then (yes)
+else (no)
+  :Show the sign-in page;
+  stop
+endif
+if (Has at least the submitter role?) then (yes)
+else (no)
+  :"You don't have access";
+  stop
+endif
+if (App open (status and dates)?) then (yes)
+else (no)
+  :"This app is closed";
+  stop
+endif
+:Fill in the answers;
+:Press Submit;
+if (Answers, files, places and\nper-person limit valid?) then (yes)
+  :Store the response and files;
+  :Notify the owner;
+  if (AI review switched on?) then (yes)
+    :Review agent reads it in the background;
+    :Flag for the owner (a person decides);
+  else (no)
+  endif
+  :Show confirmation;
+else (no)
+  :Show what to fix;
+endif
+stop
+
+@enduml

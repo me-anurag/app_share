@@ -1,0 +1,28 @@
+digraph G {
+graph [fontname="Arial", fontsize=12, bgcolor="white", dpi=180, nodesep=0.5, ranksep=0.6];
+node [fontname="Arial", fontsize=12, color="black"];
+edge [fontname="Arial", fontsize=10.5, color="black", arrowsize=0.8];
+
+node [shape=box, width=2.8];
+s [shape=oval, label="Start: system prompt,\ntools, user message"];
+a [label="step = 1"];
+b [label="Call the model\n(Claude or Groq)"];
+c [shape=diamond, width=2.6, label="Call failed?"];
+r [shape=diamond, width=2.6, label="Retryable and\nretries left?"];
+w [label="Wait 2 s, then 6 s;\nrecord the retry"];
+err [label="Stop with a clear error;\nundo this turn"];
+d [shape=diamond, width=2.6, label="Reply has\ntool calls?"];
+e [label="Run the tool calls on the server\n(safe ones in parallel);\ntrace each call"];
+f [shape=diamond, width=2.6, label="A terminal tool\nsucceeded?"];
+g [shape=diamond, width=2.6, label="step < 8?"];
+h [label="step = step + 1"];
+out [label="Return the final reply"];
+x [shape=oval, label="End"];
+s -> a -> b -> c;
+c -> r [label="yes"]; r -> w [label="yes"]; w -> b; r -> err [label="no"];
+c -> d [label="no"];
+d -> out [label="no"]; d -> e [label="yes"];
+e -> f; f -> out [label="yes"]; f -> g [label="no"];
+g -> h [label="yes"]; h -> b; g -> err [label="no"];
+out -> x; err -> x;
+}

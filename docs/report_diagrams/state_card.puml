@@ -1,0 +1,27 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+hide empty description
+[*] --> Pending : Assistant prepares a card
+Pending --> Working : person presses Confirm
+Pending --> Cancelled : person presses Cancel
+Pending --> Expired : older than 2 hours
+Working --> Confirmed : checks pass, action done
+Working --> Failed : checks fail
+Confirmed --> [*]
+Cancelled --> [*]
+Expired --> [*]
+Failed --> [*]
+
+@enduml

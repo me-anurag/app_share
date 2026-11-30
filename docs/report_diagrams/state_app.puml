@@ -1,0 +1,26 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam dpi 180
+skinparam roundCorner 0
+skinparam ArrowColor black
+skinparam ArrowThickness 1
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide circle
+
+hide empty description
+[*] --> Draft : created (agent or template)
+Draft --> Draft : edited
+Draft --> Published : owner shares and publishes
+Published --> Closed : owner closes /\ndeadline passes /\nplaces run out
+Closed --> Published : owner reopens
+Published --> Published : responses arrive
+Draft --> [*] : deleted
+Published --> [*] : deleted
+Closed --> [*] : deleted
+
+@enduml
