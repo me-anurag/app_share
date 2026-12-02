@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efede8">
+  <title>AppShare</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    body { background: var(--bg); margin: 0; }
+    .av-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+      padding-top: max(10px, env(safe-area-inset-top)); background: var(--surface); border-bottom: 1px solid var(--line); }
+    .av-top a { color: var(--ink); text-decoration: none; font-weight: 600; }
+    .av-top .t { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .av-top .who { font-size: .78rem; color: var(--ink-3); }
+    .av-wrap { max-width: 720px; margin: 0 auto; padding: 14px 14px 80px; }
+    .av-desc { color: var(--ink-3); margin: 0 0 12px; }
+    .av-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 12px; padding-bottom: 2px; }
+    .av-tabs button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font: inherit;
+      font-weight: 600; color: var(--ink-2, var(--ink)); white-space: nowrap; }
+    .av-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .av-part { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 12px; }
+    .av-part h3 { margin: 0 0 10px; font-size: 1rem; }
+    .av-f { display: block; margin: 0 0 12px; }
+    .av-f > span { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+    .av-f input:not([type=checkbox]), .av-f select, .av-f textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit;
+      border: 1px solid var(--line); border-radius: 10px; background: #fff; min-height: 44px; }
+    .av-f textarea { min-height: 88px; }
+    .av-checks label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+    .av-btn { border: none; background: var(--accent); color: #fff; font: inherit; font-weight: 700; padding: 11px 16px; border-radius: 10px; min-height: 44px; }
+    .av-btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    .av-btn.small { padding: 6px 10px; min-height: 34px; font-size: .85rem; }
+    .av-btn.danger { background: transparent; color: #b3261e; border: 1px solid #e3b3ae; }
+    .av-err { color: #b3261e; font-size: .88rem; margin: 6px 0 0; }
+    .av-ok { color: #1e7a46; font-size: .88rem; margin: 6px 0 0; }
+    .av-rec { border-top: 1px solid var(--line); padding: 10px 0; }
+    .av-rec:first-of-type { border-top: none; }
+    .av-kv { display: flex; gap: 8px; font-size: .92rem; margin: 2px 0; }
+    .av-kv b { min-width: 34%; color: var(--ink-3); font-weight: 600; }
+    .av-meta { font-size: .78rem; color: var(--ink-3); margin-top: 4px; }
+    .av-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .av-empty { color: var(--ink-3); font-size: .92rem; }
+    .av-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .av-sum div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+    .av-sum small { display: block; color: var(--ink-3); font-size: .8rem; }
+    .av-sum strong { font-size: 1.4rem; }
+    .av-sum ul { margin: 4px 0 0; padding-left: 16px; font-size: .9rem; }
+    .av-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .av-table th, .av-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .av-scroll { overflow-x: auto; }
+    .av-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 10px; overflow-x: auto; }
+    .av-col { background: var(--bg); border-radius: 12px; padding: 10px; }
+    @media (max-width: 640px) { .av-board { grid-auto-flow: row; grid-template-columns: 1fr; } }
+    .av-col h4 { margin: 0 0 8px; font-size: .9rem; }
+    .av-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    .av-day { font-weight: 700; margin: 10px 0 4px; }
+    .av-bar { display: grid; grid-template-columns: 34% 1fr auto; gap: 8px; align-items: center; margin: 6px 0; font-size: .9rem; }
+    .av-bar i { display: block; height: 14px; border-radius: 7px; background: var(--accent); }
+    .av-custom { width: 100%; border: 0; min-height: 200px; display: block; }
+    .av-gate { max-width: 420px; margin: 40px auto; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="av-top"><a href="/" aria-label="Home">‹ Home</a><span class="t" id="title">Loading…</span><span class="who" id="who"></span></header>
+  <main class="av-wrap" id="root"><p class="av-empty">Opening the app…</p></main>
+<script>
+"use strict";
+// Renders an app from its blueprint. Every write goes to the server, which checks field types, rules, state moves
+// and sharing for this person; this page only shows what the server allows and explains refusals.
+(async () => {
+  const slug = location.pathname.split("/").filter(Boolean).pop();
+  const API = `/api/app/${encodeURIComponent(slug)}`;
+  const $root = document.getElementById("root");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const req = async (url, opt = {}) => {
+    const r = await fetch(url, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opt });
+    if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); throw new Error("Sign in"); }
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Something went wrong");
+    return body;
+  };
+  let M;
+  try { M = await req(API); } catch (e) { $root.innerHTML = `<p class="av-err">${esc(e.message)}</p>`; return; }
+  document.documentElement.style.setProperty("--accent", M.theme_color || "#c4471a");
+  document.title = M.title + " · AppShare";
+  document.getElementById("title").textContent = M.title;
+  const RANK = { guest: 1, submitter: 1, viewer: 2, editor: 3, owner: 4 };
+  const role = M.me.role, manager = RANK[role] >= 3;
+  const money = new Intl.NumberFormat(M.locale || "en-IN", { style: "currency", currency: M.currency || "INR" });
+  const num = new Intl.NumberFormat(M.locale || "en-IN");
+  const dateF = new Intl.DateTimeFormat(M.locale || "en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const dtF = new Intl.DateTimeFormat(M.locale || "en-IN", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const people = Object.fromEntries((M.people || []).map(p => [p.id, p.name]));
+
+  // ---------------------------------------------------------------- the guest's name (kept by the platform)
+  if (!M.me.signed_in && !M.me.named) {
+    await new Promise(done => {
+      $root.innerHTML = `<div class="av-part av-gate"><h3>What's your name?</h3><p class="av-empty">So the others know who added what. You'll only be asked once on this device.</p>
+        <label class="av-f"><span>Your name</span><input id="gName" maxlength="60" autocomplete="name"></label><button class="av-btn" id="gGo">Continue</button><p class="av-err hidden" id="gErr"></p></div>`;
+      const go = async () => {
+        try { M.me.name = (await req("/api/guest/name", { method: "POST", body: JSON.stringify({ name: document.getElementById("gName").value }) })).name; done(); }
+        catch (e) { const el = document.getElementById("gErr"); el.textContent = e.message; el.classList.remove("hidden"); }
+      };
+      document.getElementById("gGo").onclick = go;
+      document.getElementById("gName").onkeydown = e => { if (e.key === "Enter") go(); };
+    });
+  }
+  document.getElementById("who").textContent = M.me.name;
+
+  // ---------------------------------------------------------------- data
+  const data = {}, stateOf = {};
+  for (const s of M.states || []) stateOf[s.collection] = s;
+  let computed = {};
+  const used = new Set();
+  for (const s of M.screens) for (const p of s.parts) {
+    if (p.collection) used.add(p.collection);
+    for (const c of p.uses || []) used.add(c);
+  }
+  for (const [c, def] of Object.entries(M.data)) for (const f of Object.values(def.fields)) if (f.type === "link" && used.has(c)) used.add(f.to);
+  const load = async () => {
+    await Promise.all([...used].map(async c => { try { data[c] = (await req(`${API}/data/${c}`)).records; } catch { data[c] = []; } }));
+    try { computed = await req(`${API}/computed`); } catch { computed = {}; }
+  };
+
+  const label = (c, f) => M.data[c].fields[f]?.label || (f === "_by" ? "Added by" : f === "_created" ? "Added" : f);
+  const titleOf = (c, r) => {
+    const f = Object.entries(M.data[c].fields).find(([, d]) => ["text", "long_text"].includes(d.type));
+    return f ? (r.data[f[0]] ?? `#${r.id}`) : `#${r.id}`;
+  };
+  const show = (c, f, r) => {
+    if (f === "_by") return esc(r.by || "");
+    if (f === "_created") return esc(dateF.format(new Date(r.created * 1000)));
+    const d = M.data[c].fields[f], v = r.data[f];
+    if (v === undefined || v === null || v === "") return "";
+    switch (d.type) {
+      case "money": return esc(money.format(v));
+      case "number": return esc(num.format(v));
+      case "date": return esc(dateF.format(new Date(v + "T00:00")));
+      case "datetime": return esc(new Date(v).toLocaleString(M.locale));
+      case "yes_no": return v ? "Yes" : "No";
+      case "multi_choice": return esc(v.join(", "));
+      case "rating": return "★".repeat(v) + `<span style="color:var(--line)">${"★".repeat(Math.max(0, (d.max || 5) - v))}</span>`;
+      case "person": return esc(people[v] || "Someone");
+      case "link": { const t = (data[d.to] || []).find(x => x.id === v); return esc(t ? titleOf(d.to, t) : "—"); }
+      case "url": return `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>`;
+      default: return esc(v).replace(/\n/g, "<br>");
+    }
+  };
+
+  // ---------------------------------------------------------------- forms
+  const input = (c, f, d, v) => {
+    const id = `f_${c}_${f}`, val = v ?? d.default ?? "";
+    const wrap = h => `<label class="av-f"><span>${esc(d.label)}${d.required ? " *" : ""}</span>${h}</label>`;
+    switch (d.type) {
+      case "long_text": return wrap(`<textarea id="${id}">${esc(val)}</textarea>`);
+      case "number": case "money": case "rating":
+        if (d.type === "rating") return wrap(`<select id="${id}"><option value=""></option>${Array.from({ length: (d.max || 5) - (d.min || 1) + 1 }, (_, i) => (d.min || 1) + i)
+          .map(n => `<option ${String(val) === String(n) ? "selected" : ""}>${n}</option>`).join("")}</select>`);
+        return wrap(`<input id="${id}" type="number" inputmode="decimal" step="${d.type === "money" ? "0.01" : "any"}" ${d.min != null ? `min="${d.min}"` : ""} ${d.max != null ? `max="${d.max}"` : ""} value="${esc(val)}">`);
+      case "date": return wrap(`<input id="${id}" type="date" value="${esc(val)}">`);
+      case "time": return wrap(`<input id="${id}" type="time" value="${esc(val)}">`);
+      case "datetime": return wrap(`<input id="${id}" type="datetime-local" value="${esc(val)}">`);
+      case "email": return wrap(`<input id="${id}" type="email" value="${esc(val)}">`);
+      case "phone": return wrap(`<input id="${id}" type="tel" value="${esc(val)}">`);
+      case "url": return wrap(`<input id="${id}" type="url" value="${esc(val)}">`);
+      case "choice": return wrap(`<select id="${id}"><option value=""></option>${d.options.map(o => `<option ${val === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`);
+      case "multi_choice": return `<div class="av-f"><span>${esc(d.label)}</span><div class="av-checks" id="${id}">${d.options.map(o =>
+        `<label><input type="checkbox" value="${esc(o)}" ${(val || []).includes(o) ? "checked" : ""}>${esc(o)}</label>`).join("")}</div></div>`;
+      case "yes_no": return `<div class="av-f av-checks"><label><input id="${id}" type="checkbox" ${val ? "checked" : ""}>${esc(d.label)}</label></div>`;
+      case "person": return wrap(`<select id="${id}"><option value=""></option>${(M.people || []).map(p => `<option value="${p.id}" ${Number(val) === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`);
+      case "link": return wrap(`<select id="${id}"><option value=""></option>${(data[d.to] || []).map(r => `<option value="${r.id}" ${Number(val) === r.id ? "selected" : ""}>${esc(titleOf(d.to, r))}</option>`).join("")}</select>`);
+      default: return wrap(`<input id="${id}" value="${esc(val)}" maxlength="500">`);
+    }
+  };
+  const read = (c, f, d, scope) => {
+    const el = scope.querySelector(`#f_${c}_${f}`);
+    if (!el) return undefined;
+    if (d.type === "multi_choice") return [...el.querySelectorAll("input:checked")].map(x => x.value);
+    if (d.type === "yes_no") return el.checked;
+    const v = el.value.trim();
+    if (v === "") return null;
+    if (["number", "money", "rating"].includes(d.type)) return Number(v);
+    if (["person", "link"].includes(d.type)) return Number(v);
+    return v;
+  };
+  const formFields = (c, p) => (p.fields && p.fields.length ? p.fields : Object.keys(M.data[c].fields))
+    .filter(f => M.data[c].fields[f] && !(stateOf[c] && stateOf[c].field === f));       // states are moved, not typed
+
+  // ---------------------------------------------------------------- what this person may do with a record
+  const canEdit = (c, r) => manager || (r.mine && ["collect", "shared"].includes(M.data[c].sharing));
+  const moves = (c, r) => {
+    const s = stateOf[c];
+    if (!s) return [];
+    return s.moves.filter(m => m.from === r.data[s.field] &&
+      (m.who === "record_owner" ? r.mine : m.who === "owner" ? role === "owner" : m.who === "guest" ? true : RANK[role] >= RANK[m.who]));
+  };
+  const acts = (c, r) => {
+    const mv = moves(c, r).map(m => `<button class="av-btn small" data-move="${c}:${r.id}:${esc(m.to)}">${esc(m.to)}</button>`).join("");
+    const ed = canEdit(c, r) ? `<button class="av-btn small ghost" data-edit="${c}:${r.id}">Edit</button><button class="av-btn small danger" data-del="${c}:${r.id}">Delete</button>` : "";
+    return mv || ed ? `<div class="av-acts">${mv}${ed}</div>` : "";
+  };
+  const recordView = (c, r, fields) => `<div class="av-rec" data-rec="${c}:${r.id}">${fields.map(f => {
+      const v = show(c, f, r); return v ? `<div class="av-kv"><b>${esc(label(c, f))}</b><span>${v}</span></div>` : ""; }).join("")}
+    <div class="av-meta">${esc(r.by || "")}${r.by ? " · " : ""}${esc(dateF.format(new Date(r.created * 1000)))}</div>${acts(c, r)}</div>`;
+
+  const matches = (cond, r) => {
+    if (!cond) return true;
+    if (cond.all) return cond.all.every(x => matches(x, r));
+    if (cond.any) return cond.any.some(x => matches(x, r));
+    const v = cond.field === "_by" ? r.by : cond.field === "_created" ? r.created : r.data[cond.field];
+    switch (cond.op) {
+      case "empty": return v == null || v === "" || (Array.isArray(v) && !v.length);
+      case "not_empty": return !(v == null || v === "" || (Array.isArray(v) && !v.length));
+      case "=": return v === cond.value; case "!=": return v !== cond.value;
+      case ">": return v > cond.value; case ">=": return v >= cond.value; case "<": return v < cond.value; case "<=": return v <= cond.value;
+      case "in": return (cond.value || []).includes(v); case "contains": return Array.isArray(v) || typeof v === "string" ? v.includes(cond.value) : false;
+    }
+    return true;
+  };
+  const rows = p => {
+    let rs = (data[p.collection] || []).filter(r => matches(p.where, r));
+    if (p.sort) {
+      const k = p.sort.field, dir = p.sort.desc ? -1 : 1;
+      rs = [...rs].sort((a, b) => { const x = k === "_created" ? a.created : a.data[k], y = k === "_created" ? b.created : b.data[k];
+        return (x == null) - (y == null) || (x > y ? dir : x < y ? -dir : 0); });
+    } else rs = [...rs].reverse();                                           // newest first by default
+    return rs;
+  };
+  // ---------------------------------------------------------------- parts
+  const PART = {
+    text: p => `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}<div>${esc(p.text).replace(/\n/g, "<br>")}</div></div>`,
+    summary: p => `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}<div class="av-sum">${p.computed.map(n => {
+        const c = computed[n] || { label: n }; const isMoney = c && moneyComputed(n);
+        const f = v => v == null ? "—" : isMoney ? money.format(v) : num.format(v);
+        if (c.groups) return `<div><small>${esc(c.label)}</small>${Object.keys(c.groups).length ? `<ul>${Object.entries(c.groups).map(([k, v]) => `<li>${esc(groupName(n, k))}: <b>${esc(f(v))}</b></li>`).join("")}</ul>` : `<span class="av-empty">Nothing yet</span>`}</div>`;
+        return `<div><small>${esc(c.label)}</small><strong>${esc(f(c.value))}</strong></div>`; }).join("")}</div></div>`,
+    chart: p => {
+      const c = computed[p.computed] || { label: "", groups: {} };
+      const entries = Object.entries(c.groups || {}).sort((a, b) => (b[1] || 0) - (a[1] || 0));
+      const max = Math.max(1, ...entries.map(e => e[1] || 0)), isMoney = moneyComputed(p.computed);
+      return `<div class="av-part"><h3>${esc(p.title || c.label)}</h3>${entries.length ? entries.map(([k, v]) =>
+        `<div class="av-bar"><span>${esc(groupName(p.computed, k))}</span><i style="width:${Math.max(3, (v || 0) / max * 100)}%"></i><b>${esc(isMoney ? money.format(v || 0) : num.format(v || 0))}</b></div>`).join("")
+        : `<p class="av-empty">Nothing to show yet.</p>`}</div>`;
+    },
+    form: p => {
+      const c = p.collection, fs = formFields(c, p), w = (M.windows || {})[c];
+      const when = d => dtF.format(new Date(d));
+      if (w && w.state !== "open" && !M.can_manage)          // outside its opening times: say so instead of a form that can't be sent
+        return `<div class="av-part"><h3>${esc(p.title || "Add")}</h3><p class="av-empty">${w.state === "closed" ? "Closed on " : "Opens on "}${esc(when(w.at))}.</p></div>`;
+      const note = !w ? "" : w.state !== "open" ? `<p class="av-meta">${w.state === "closed" ? "Closed" : "Not open yet"} for others${w.at ? " (" + esc(when(w.at)) + ")" : ""} — you can still add.</p>`
+        : w.closes_at ? `<p class="av-meta">Open until ${esc(when(w.closes_at))}</p>` : "";
+      return `<div class="av-part" data-form="${c}"><h3>${esc(p.title || "Add")}</h3>${note}${fs.map(f => input(c, f, M.data[c].fields[f])).join("")}
+        <button class="av-btn" data-add="${c}">${esc(p.button || "Add")}</button><p class="av-err hidden"></p><p class="av-ok hidden"></p></div>`;
+    },
+    list: p => {
+      const rs = rows(p), fs = p.fields.length ? p.fields : Object.keys(M.data[p.collection].fields);
+      return `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}${rs.length ? rs.map(r => recordView(p.collection, r, fs)).join("") : `<p class="av-empty">Nothing here yet.</p>`}</div>`;
+    },
+    table: p => {
+      const rs = rows(p), c = p.collection, fs = p.fields.length ? p.fields : Object.keys(M.data[c].fields);
+      return `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}${rs.length ? `<div class="av-scroll"><table class="av-table"><thead><tr>${fs.map(f => `<th>${esc(label(c, f))}</th>`).join("")}<th></th></tr></thead>
+        <tbody>${rs.map(r => `<tr>${fs.map(f => `<td>${show(c, f, r)}</td>`).join("")}<td>${acts(c, r)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="av-empty">Nothing here yet.</p>`}</div>`;
+    },
+    board: p => {
+      const c = p.collection, g = p.group_by, opts = M.data[c].fields[g].options, rs = rows(p);
+      const fs = (p.fields.length ? p.fields : Object.keys(M.data[c].fields)).filter(f => f !== g);
+      const none = rs.some(r => !opts.includes(r.data[g])) ? [null] : [];       // records without a value get their own column
+      return `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}<div class="av-board">${[...none, ...opts].map(o => {
+        const here = rs.filter(r => o === null ? !opts.includes(r.data[g]) : r.data[g] === o);
+        if (o === null) return `<div class="av-col"><h4>No ${esc(label(c, g).toLowerCase())} · ${here.length}</h4>${here.map(r => `<div class="av-card">${recordView(c, r, fs)}${boardMoves(c, g, null, r)}</div>`).join("")}</div>`;
+        return `<div class="av-col"><h4>${esc(o)} · ${here.length}</h4>${here.map(r => `<div class="av-card">${recordView(c, r, fs)}${boardMoves(c, g, o, r)}</div>`).join("")}</div>`; }).join("")}</div></div>`;
+    },
+    calendar: p => {
+      const c = p.collection, df = p.date_field, fs = (p.fields.length ? p.fields : Object.keys(M.data[c].fields)).filter(f => f !== df);
+      const rs = (data[c] || []).filter(r => r.data[df] && matches(p.where, r)).sort((a, b) => String(a.data[df]).localeCompare(String(b.data[df])));
+      const today = new Date().toISOString().slice(0, 10);
+      const groups = {};
+      for (const r of rs) (groups[String(r.data[df]).slice(0, 10)] ||= []).push(r);
+      const days = Object.keys(groups);
+      return `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}${days.length ? days.map(d => `<div class="av-day">${esc(dateF.format(new Date(d + "T00:00")))}${d === today ? " · today" : d < today ? " · past" : ""}</div>${groups[d].map(r => recordView(c, r, fs)).join("")}`).join("")
+        : `<p class="av-empty">Nothing with a date yet.</p>`}</div>`;
+    },
+    custom: (p, i) => `<div class="av-part">${p.title ? `<h3>${esc(p.title)}</h3>` : ""}<iframe class="av-custom" data-custom="${i}" title="${esc(p.title || "Custom part")}" sandbox="allow-scripts allow-forms"></iframe></div>`,
+  };
+  // a choice field on a board without a state rule can be moved by anyone who may edit the record
+  const boardMoves = (c, g, cur, r) => {
+    if (stateOf[c] && stateOf[c].field === g) return "";
+    if (!canEdit(c, r)) return "";
+    const opts = M.data[c].fields[g].options.filter(o => o !== cur);
+    return `<div class="av-acts">${opts.map(o => `<button class="av-btn small ghost" data-set="${c}:${r.id}:${esc(g)}:${esc(o)}">→ ${esc(o)}</button>`).join("")}</div>`;
+  };
+  const moneyComputed = n => { const def = findComputedDef(n); return !!(def && def.field && M.data[def.collection]?.fields[def.field]?.type === "money"); };
+  const findComputedDef = n => (M.computed_defs || {})[n];
+  const groupName = (n, k) => { const def = findComputedDef(n);
+    if (def && def.group_by && def.group_by !== "_by" && M.data[def.collection]?.fields[def.group_by]?.type === "person") return people[k] || k;
+    return k; };
+
+  // ---------------------------------------------------------------- screens
+  let current = 0;
+  const render = () => {
+    const s = M.screens[current];
+    $root.innerHTML = `${M.description ? `<p class="av-desc">${esc(M.description)}</p>` : ""}
+      ${M.screens.length > 1 ? `<nav class="av-tabs">${M.screens.map((x, i) => `<button data-tab="${i}" class="${i === current ? "on" : ""}">${esc(x.title)}</button>`).join("")}</nav>` : ""}
+      ${s ? s.parts.map((p, i) => `<div data-pi="${i}">${(PART[p.type] || (() => ""))(p, i)}</div>`).join("") : `<p class="av-empty">There's nothing here for you yet.</p>`}`;
+    $root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { current = +b.dataset.tab; render(); });
+    mountCustom(s);
+  };
+  // after a change: redraw the standard parts only; custom parts keep running and are told through onChange
+  const refresh = () => {
+    const s = M.screens[current];
+    if (!s) return;
+    $root.querySelectorAll("[data-pi]").forEach(box => {
+      const p = s.parts[+box.dataset.pi];
+      if (p && p.type !== "custom") box.innerHTML = (PART[p.type] || (() => ""))(p, +box.dataset.pi);
+    });
+    frames.forEach((_, fr) => fr.contentWindow?.postMessage({ type: "change" }, "*"));
+  };
+  const say = (part, ok, msg) => {
+    const e = part.querySelector(".av-err"), o = part.querySelector(".av-ok");
+    e.classList.toggle("hidden", ok); o.classList.toggle("hidden", !ok);
+    (ok ? o : e).textContent = msg;
+  };
+  $root.addEventListener("click", async ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    try {
+      if (b.dataset.add) {
+        const c = b.dataset.add, part = b.closest("[data-form]");
+        const s = M.screens[current], p = s.parts.find(x => x.type === "form" && x.collection === c);
+        const body = {};
+        for (const f of formFields(c, p)) { const v = read(c, f, M.data[c].fields[f], part); if (v !== null && v !== undefined && !(Array.isArray(v) && !v.length)) body[f] = v; }
+        b.disabled = true;
+        try { await req(`${API}/data/${c}`, { method: "POST", body: JSON.stringify(body) }); await load(); refresh(); toast("Saved"); }
+        catch (e) { say(part, false, e.message); } finally { b.disabled = false; }
+      } else if (b.dataset.move || b.dataset.set) {
+        const [c, id, ...rest] = (b.dataset.move || b.dataset.set).split(":");
+        const field = b.dataset.move ? stateOf[c].field : rest[0], to = b.dataset.move ? rest.join(":") : rest.slice(1).join(":");
+        await req(`${API}/data/${c}/${id}`, { method: "PATCH", body: JSON.stringify({ [field]: to }) }); await load(); refresh();
+      } else if (b.dataset.del) {
+        const [c, id] = b.dataset.del.split(":");
+        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Tap again to delete"; return; }
+        await req(`${API}/data/${c}/${id}`, { method: "DELETE" }); await load(); refresh();
+      } else if (b.dataset.edit) {
+        const [c, id] = b.dataset.edit.split(":"), r = data[c].find(x => x.id === +id);
+        const box = b.closest(".av-rec") || b.closest("tr");
+        const fs = Object.keys(M.data[c].fields).filter(f => !(stateOf[c] && stateOf[c].field === f));
+        const holder = document.createElement("div");
+        holder.className = "av-part"; holder.dataset.form = c;
+        holder.innerHTML = `${fs.map(f => input(c, f, M.data[c].fields[f], r.data[f])).join("")}<div class="av-acts"><button class="av-btn small" data-save="${c}:${id}">Save</button><button class="av-btn small ghost" data-cancel="1">Cancel</button></div><p class="av-err hidden"></p><p class="av-ok hidden"></p>`;
+        (box.tagName === "TR" ? box.closest(".av-part") : box).appendChild(holder);
+      } else if (b.dataset.save) {
+        const [c, id] = b.dataset.save.split(":"), part = b.closest("[data-form]");
+        const body = {};
+        for (const f of Object.keys(M.data[c].fields).filter(f => !(stateOf[c] && stateOf[c].field === f))) { const v = read(c, f, M.data[c].fields[f], part); body[f] = v; }
+        try { await req(`${API}/data/${c}/${id}`, { method: "PATCH", body: JSON.stringify(body) }); await load(); refresh(); toast("Saved"); }
+        catch (e) { say(part, false, e.message); }
+      } else if (b.dataset.cancel) { refresh(); }
+    } catch (e) { toast(e.message, true); }
+  });
+  const toast = (msg, bad) => {
+    const t = document.createElement("div");
+    t.textContent = msg;
+    t.style.cssText = `position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:${bad ? "#b3261e" : "#1f1d1a"};color:#fff;padding:10px 16px;border-radius:10px;z-index:9;font-weight:600;max-width:90%`;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+  };
+
+  // ---------------------------------------------------------------- custom parts: sandboxed code, same server checks
+  const SDK = `(()=>{let n=0,readyRes;const wait={},subs=[];const ready=new Promise(r=>readyRes=r);
+addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data||{};
+if(m.type==="reply"){const w=wait[m.id];if(w){delete wait[m.id];m.ok?w[0](m.result):w[1](new Error(m.error))}}
+else if(m.type==="change"){subs.forEach(f=>{try{f()}catch(_){}})}
+else if(m.type==="hello"){A.me=m.me;A.collections=m.collections;readyRes(A)}});
+const call=(op,a)=>new Promise((res,rej)=>{const id=++n;wait[id]=[res,rej];parent.postMessage({type:"call",id,op,...a},"*")});
+const A=window.appshare={ready,me:null,collections:{},list:c=>call("list",{collection:c}),add:(c,d)=>call("add",{collection:c,data:d}),
+update:(c,id,d)=>call("update",{collection:c,rid:id,data:d}),remove:(c,id)=>call("remove",{collection:c,rid:id}),onChange:f=>{subs.push(f)}};
+new ResizeObserver(()=>parent.postMessage({type:"height",h:document.documentElement.scrollHeight},"*")).observe(document.documentElement);})();`;
+  const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+  const frames = new Map();
+  const mountCustom = s => {
+    frames.clear();
+    $root.querySelectorAll("[data-custom]").forEach(fr => {
+      const p = s.parts[+fr.dataset.custom];
+      frames.set(fr, p);
+      fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${CSP}"><script>${SDK}<\/script></head><body style="margin:0;font-family:system-ui">${p.code}</body></html>`;
+      fr.onload = () => fr.contentWindow.postMessage({ type: "hello", me: M.me, collections: Object.fromEntries(p.uses.map(c => [c, M.data[c].sharing])) }, "*");
+    });
+  };
+  addEventListener("message", async e => {
+    const fr = [...frames.keys()].find(f => f.contentWindow === e.source);
+    if (!fr) return;
+    const p = frames.get(fr), m = e.data || {};
+    if (m.type === "height") { fr.style.height = Math.min(4000, Math.max(120, m.h)) + "px"; return; }
+    if (m.type !== "call") return;
+    const reply = (ok, x) => fr.contentWindow.postMessage({ type: "reply", id: m.id, ok, [ok ? "result" : "error"]: x }, "*");
+    try {
+      if (!p.uses.includes(m.collection)) throw new Error("This part can't use that data");
+      const url = `${API}/data/${m.collection}`, rid = Number(m.rid);
+      if (m.op === "list") return reply(true, (await req(url)).records);
+      if (m.op === "add") return reply(true, await req(url, { method: "POST", body: JSON.stringify(m.data ?? {}) }));
+      if (!Number.isInteger(rid)) throw new Error("Unknown record");
+      if (m.op === "update") return reply(true, await req(`${url}/${rid}`, { method: "PATCH", body: JSON.stringify(m.data ?? {}) }));
+      if (m.op === "remove") return reply(true, await req(`${url}/${rid}`, { method: "DELETE" }));
+      throw new Error("Unknown operation");
+    } catch (err) { reply(false, err.message); }
+  });
+
+  await load();
+  render();
+
+  // ---------------------------------------------------------------- live: other people's changes appear by themselves
+  let last = null, timer = null;
+  try {
+    const es = new EventSource("/api/live/stream");
+    es.onmessage = ev => {
+      const v = JSON.parse(ev.data).v;
+      if (last !== null && v !== last) {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          if ($root.querySelector("[data-form] input:focus, [data-form] textarea:focus, [data-form] select:focus")) return;   // don't wipe what someone is typing
+          await load(); refresh();
+        }, 300);
+      }
+      last = v;
+    };
+  } catch { /* no live updates */ }
+})();
+</script>
+</body>
+</html>

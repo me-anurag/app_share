@@ -85,7 +85,7 @@ def main():
     for line in open(os.path.join(ROOT, ".env"), encoding="utf-8") if os.path.exists(os.path.join(ROOT, ".env")) else []:
         if line.strip().startswith("ANTHROPIC_API_KEY=") and not os.environ.get("ANTHROPIC_API_KEY"):
             os.environ["ANTHROPIC_API_KEY"] = line.split("=", 1)[1].strip().strip('"')
-    os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-site-eval-"), APPSHARE_MODE="university")
+    os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-site-eval-"), APPSHARE_MODE="university")
     from fastapi.testclient import TestClient
     from backend import main as server
     results = []

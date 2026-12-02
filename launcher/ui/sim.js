@@ -65,6 +65,80 @@ const Sim = (() => {
         { after: 150, ev: { type: "agent_reply", agent: "reminder", ms: 4100, text: "Reminded Ananya, Kabir and Rohan that Assignment 3 closes tomorrow at 23:59." } },
       ];
     }
+    if (name === "planner") {
+      // the Planner team: Data first; Rules and Schedules at the same time; Screens (with one Code agent part);
+      // the Tester sends the first save back to the Rules agent; the fix passes and is saved as version 1
+      const O = "claude-opus-5-5", H = "claude-haiku-5-5";
+      const llm = (agent, run, step, ms, tin, tout, stop = "tool_use", model = H) => [
+        { after: 120, run, ev: { type: "agent_llm_start", agent, step } },
+        { after: ms, run, ev: { type: "agent_llm_end", agent, step, ms, tokens_in: tin, tokens_out: tout, stop_reason: stop, model } }];
+      const cols = ["tasks · shared · 4 fields", "notes · announce · 2 fields"];
+      return [
+        { after: 0, ev: { type: "agent_start", agent: "planner", user: "Riya Sharma", message: "A task board for our book club: stages, due dates, and notes only I post. Remind everyone every morning." } },
+        ...llm("planner", "top", 1, 2300, 4100, 180, "tool_use", O),
+        { after: 100, ev: { type: "agent_tool", agent: "planner", step: 1, tool: "ask_data_agent", summary: "Team tasks with stages and due dates; notes only the lead posts.", to: "data" } },
+        { after: 200, run: "data", ev: { type: "agent_start", agent: "data", user: "Riya Sharma", message: "Team tasks with stages…" } },
+        ...llm("data", "data", 1, 1700, 2600, 420),
+        { after: 100, run: "data", ev: { type: "agent_tool", agent: "data", step: 1, tool: "check_data", summary: "check 2 collections", section: "data", items: cols } },
+        { after: 150, run: "data", ev: { type: "agent_tool_result", agent: "data", step: 1, tool: "check_data", ok: true, summary: "valid" } },
+        { after: 150, run: "data", ev: { type: "agent_tool", agent: "data", step: 1, tool: "submit_data", summary: "deliver 2 collections", section: "data", items: cols } },
+        { after: 120, run: "data", ev: { type: "agent_tool_result", agent: "data", step: 1, tool: "submit_data", ok: true, summary: "handed back to the Planner" } },
+        { after: 150, run: "data", ev: { type: "agent_reply", agent: "data", ms: 2300, text: "Two collections." } },
+        { after: 100, ev: { type: "agent_tool_result", agent: "planner", step: 1, tool: "ask_data_agent", ok: true, summary: "2 collections", section: "data", items: cols } },
+        ...llm("planner", "top", 2, 1500, 4900, 160, "tool_use", O),
+        { after: 100, ev: { type: "agent_tool", agent: "planner", step: 2, tool: "ask_rules_agent", summary: "Count the done tasks; a task must say what it is and be due after today.", to: "rules" } },
+        { after: 60, ev: { type: "agent_tool", agent: "planner", step: 2, tool: "ask_schedules_agent", summary: "A morning reminder to everyone with open tasks.", to: "schedules" } },
+        { after: 150, run: "rules", ev: { type: "agent_start", agent: "rules", user: "Riya Sharma", message: "Count the done tasks…" } },
+        { after: 60, run: "sched", ev: { type: "agent_start", agent: "schedules", user: "Riya Sharma", message: "A morning reminder…" } },
+        ...llm("rules", "rules", 1, 1500, 2400, 300),
+        ...llm("schedules", "sched", 1, 900, 2100, 140),
+        { after: 80, run: "sched", ev: { type: "agent_tool", agent: "schedules", step: 1, tool: "submit_schedules", summary: "deliver 1 schedule", section: "schedules", items: ["day → notify"] } },
+        { after: 100, run: "sched", ev: { type: "agent_tool_result", agent: "schedules", step: 1, tool: "submit_schedules", ok: true, summary: "handed back to the Planner" } },
+        { after: 100, run: "sched", ev: { type: "agent_reply", agent: "schedules", ms: 1200, text: "One morning reminder." } },
+        { after: 100, run: "rules", ev: { type: "agent_tool", agent: "rules", step: 1, tool: "submit_rules", summary: "deliver computed: 1, checks: 1, states: 1", section: "rules", items: ["computed: 1", "checks: 1", "states: 1"] } },
+        { after: 100, run: "rules", ev: { type: "agent_tool_result", agent: "rules", step: 1, tool: "submit_rules", ok: true, summary: "handed back to the Planner" } },
+        { after: 100, run: "rules", ev: { type: "agent_reply", agent: "rules", ms: 1800, text: "A done count, one check, the stages." } },
+        { after: 100, ev: { type: "agent_tool_result", agent: "planner", step: 2, tool: "ask_rules_agent", ok: true, summary: "computed: 1, checks: 1, states: 1", section: "rules", items: ["computed: done", "check: due date", "states: stage"] } },
+        { after: 80, ev: { type: "agent_tool_result", agent: "planner", step: 2, tool: "ask_schedules_agent", ok: true, summary: "1 schedule(s)", section: "schedules", items: ["every day 08:00 → notify"] } },
+        ...llm("planner", "top", 3, 1300, 5600, 150, "tool_use", O),
+        { after: 100, ev: { type: "agent_tool", agent: "planner", step: 3, tool: "ask_screens_agent", summary: "A board for everyone, a calendar, a posting screen for the lead.", to: "screens" } },
+        { after: 150, run: "screens", ev: { type: "agent_start", agent: "screens", user: "Riya Sharma", message: "A board for everyone…" } },
+        ...llm("screens", "screens", 1, 1600, 3300, 220),
+        { after: 100, run: "screens", ev: { type: "agent_tool", agent: "screens", step: 1, tool: "ask_code_agent", summary: "Show how many tasks there are, live.", to: "code" } },
+        { after: 150, run: "code", ev: { type: "agent_start", agent: "code", user: "Riya Sharma", message: "Show how many tasks there are…" } },
+        ...llm("code", "code", 1, 2600, 2900, 610),
+        { after: 100, run: "code", ev: { type: "agent_tool", agent: "code", step: 1, tool: "test_part", summary: "test a custom part (412 characters)" } },
+        { after: 900, run: "code", ev: { type: "agent_tool_result", agent: "code", step: 1, tool: "test_part", ok: true, summary: "valid" } },
+        { after: 100, run: "code", ev: { type: "agent_tool", agent: "code", step: 1, tool: "submit_part", summary: "deliver a custom part (412 characters)" } },
+        { after: 300, run: "code", ev: { type: "agent_tool_result", agent: "code", step: 1, tool: "submit_part", ok: true, summary: "handed back to the Screens agent" } },
+        { after: 100, run: "code", ev: { type: "agent_reply", agent: "code", ms: 4200, text: "A live task count." } },
+        { after: 100, run: "screens", ev: { type: "agent_tool_result", agent: "screens", step: 1, tool: "ask_code_agent", ok: true, summary: "custom part “Task count” passed the browser test" } },
+        ...llm("screens", "screens", 2, 1400, 3900, 380),
+        { after: 100, run: "screens", ev: { type: "agent_tool", agent: "screens", step: 2, tool: "submit_screens", summary: "deliver 3 screens", section: "screens", items: ["Board · board, custom", "Calendar · calendar", "Post a note · form"] } },
+        { after: 120, run: "screens", ev: { type: "agent_tool_result", agent: "screens", step: 2, tool: "submit_screens", ok: true, summary: "handed back to the Planner" } },
+        { after: 100, run: "screens", ev: { type: "agent_reply", agent: "screens", ms: 6900, text: "Three screens." } },
+        { after: 100, ev: { type: "agent_tool_result", agent: "planner", step: 3, tool: "ask_screens_agent", ok: true, summary: "3 screen(s)", section: "screens", items: ["board · for everyone", "calendar · for everyone", "post · for the lead"] } },
+        ...llm("planner", "top", 4, 1100, 6400, 120, "tool_use", O),
+        { after: 100, ev: { type: "agent_tool", agent: "planner", step: 4, tool: "save_app", summary: "save “Team tasks”", title: "Team tasks", blueprint: true } },
+        { after: 300, ev: { type: "agent_tool_result", agent: "planner", step: 4, tool: "save_app", ok: false, tester: true,
+          summary: "Not saved: the Tester found 1 problem(s) when it used the app as its people.",
+          by_agent: { "Rules agent": ["Tester: tasks: a normal record can be saved — a valid sample was refused: The due date must be after today."] } } },
+        ...llm("planner", "top", 5, 1200, 6900, 140, "tool_use", O),
+        { after: 100, ev: { type: "agent_tool", agent: "planner", step: 5, tool: "ask_rules_agent", summary: "The Tester says no task can be saved: fix the due-date check.", to: "rules" } },
+        { after: 150, run: "rules2", ev: { type: "agent_start", agent: "rules", user: "Riya Sharma", message: "Fix the check…" } },
+        ...llm("rules", "rules2", 1, 1300, 2700, 260),
+        { after: 100, run: "rules2", ev: { type: "agent_tool", agent: "rules", step: 1, tool: "submit_rules", summary: "deliver computed: 1, checks: 1, states: 1", section: "rules", items: ["computed: 1", "checks: 1 (fixed)", "states: 1"] } },
+        { after: 100, run: "rules2", ev: { type: "agent_tool_result", agent: "rules", step: 1, tool: "submit_rules", ok: true, summary: "handed back to the Planner" } },
+        { after: 100, run: "rules2", ev: { type: "agent_reply", agent: "rules", ms: 1600, text: "Fixed: a task needs a name; the due date is optional." } },
+        { after: 100, ev: { type: "agent_tool_result", agent: "planner", step: 5, tool: "ask_rules_agent", ok: true, summary: "computed: 1, checks: 1, states: 1", section: "rules", items: ["computed: done", "check: needs a name", "states: stage"] } },
+        ...llm("planner", "top", 6, 900, 7300, 110, "tool_use", O),
+        { after: 100, ev: { type: "agent_tool", agent: "planner", step: 6, tool: "save_app", summary: "save “Team tasks”", title: "Team tasks", blueprint: true } },
+        { after: 300, ev: { type: "agent_tool_result", agent: "planner", step: 6, tool: "save_app", ok: true, summary: "saved as /a/Tq8vLm · version 1 · 39 checks passed",
+          link: "/a/Tq8vLm", version: 1, tested: "39 checks passed", screens: ["Board · everyone", "Calendar · everyone", "Post a note · owner"] } },
+        ...llm("planner", "top", 7, 1400, 7600, 90, "end_turn", O),
+        { after: 100, ev: { type: "agent_reply", agent: "planner", ms: 31500, text: "Built your team board. Everyone in the book club can add tasks and move them along; only you post notes. A reminder goes out every morning at 08:00. Check it and press Share." } },
+      ];
+    }
     // the build team: Builder hands out the brief; Data + Access work in parallel; Design follows Data
     const due = deadlineIn(5);
     const brief = "Assignment 3 portal for 34ML · PDF or DOCX · due Friday 23:59";

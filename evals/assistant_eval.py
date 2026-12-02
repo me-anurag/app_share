@@ -126,7 +126,7 @@ def score(task, out, before, after, confirmed):
 
 
 def run(mode, out_dir, cassettes_from=None):
-    os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-asst-eval-"), APPSHARE_MODE="university",
+    os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-asst-eval-"), APPSHARE_MODE="university",
                       APPSHARE_AI_MODE="claude", APPSHARE_NO_SCHEDULERS="1")
     if mode != "live":
         os.environ["ANTHROPIC_API_KEY"] = os.environ.get("ANTHROPIC_API_KEY") or "offline-eval-not-a-key"

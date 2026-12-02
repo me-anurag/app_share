@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efede8">
+  <title>AppShare</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; background: var(--bg); }
+    .run-top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top));
+      background: var(--surface); border-bottom: 1px solid var(--line); }
+    .run-top a { color: var(--ink); text-decoration: none; font-weight: 600; }
+    .run-top .t { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .run-top .who { font-size: .78rem; color: var(--ink-3); }
+    #frame { flex: 1; width: 100%; border: 0; background: #fff; }
+    .run-msg { padding: 32px 20px; text-align: center; color: var(--ink-3); }
+  </style>
+</head>
+<body>
+  <header class="run-top"><a href="/" aria-label="Home">‹ Home</a><span class="t" id="title">Loading…</span><span class="who" id="who"></span></header>
+  <div class="run-msg" id="msg">Opening the app…</div>
+  <iframe id="frame" title="App" sandbox="allow-scripts allow-forms allow-modals" hidden></iframe>
+<script>
+"use strict";
+// The host of an app that runs its own code. The app runs in a sandboxed frame without allow-same-origin: it cannot
+// read cookies, call the server or reach other apps. It talks only to this page, which checks every message and
+// calls the AppShare API with the person's own session; the server enforces the app's sharing rules.
+(async () => {
+  const slug = location.pathname.split("/").filter(Boolean).pop();
+  const base = `/api/run/${encodeURIComponent(slug)}`;
+  const msg = document.getElementById("msg"), frame = document.getElementById("frame");
+  const get = async (url, opt = {}) => {
+    const r = await fetch(url, { credentials: "same-origin", headers: { "Content-Type": "application/json" }, ...opt });
+    if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname); throw new Error("Sign in"); }
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || "Something went wrong");
+    return body;
+  };
+  let meta, code;
+  try { [meta, code] = await Promise.all([get(base), get(base + "/code")]); }
+  catch (e) { msg.textContent = e.message; return; }
+  document.title = meta.title + " · AppShare";
+  document.getElementById("title").textContent = meta.title;
+  document.getElementById("who").textContent = meta.me.name;
+
+  // What the app's code can call: window.appshare (ready, me, collections, list, add, update, remove, onChange)
+  const SDK = `(()=>{let n=0,readyRes;const wait={},subs=[];const ready=new Promise(r=>readyRes=r);
+addEventListener("message",e=>{if(e.source!==parent)return;const m=e.data||{};
+if(m.type==="reply"){const w=wait[m.id];if(w){delete wait[m.id];m.ok?w[0](m.result):w[1](new Error(m.error))}}
+else if(m.type==="change"){subs.forEach(f=>{try{f()}catch(_){}})}
+else if(m.type==="hello"){A.me=m.me;A.collections=m.collections;readyRes(A)}});
+const call=(op,a)=>new Promise((res,rej)=>{const id=++n;wait[id]=[res,rej];parent.postMessage({type:"call",id,op,...a},"*")});
+const A=window.appshare={ready,me:null,collections:{},
+list:c=>call("list",{collection:c}),add:(c,d)=>call("add",{collection:c,data:d}),
+update:(c,id,d)=>call("update",{collection:c,rid:id,data:d}),remove:(c,id)=>call("remove",{collection:c,rid:id}),
+onChange:f=>{subs.push(f)}};})();`;
+  const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
+    + `<meta http-equiv="Content-Security-Policy" content="${CSP}"><script>${SDK}<\/script></head><body>${code.html}</body></html>`;
+
+  const NAME = /^[a-z][a-z0-9_]{0,39}$/;
+  const send = m => frame.contentWindow && frame.contentWindow.postMessage(m, "*");
+  addEventListener("message", async e => {
+    if (e.source !== frame.contentWindow) return;            // only the app's own frame
+    const m = e.data || {};
+    if (m.type !== "call" || typeof m.id !== "number") return;
+    const reply = (ok, x) => send({ type: "reply", id: m.id, ok, [ok ? "result" : "error"]: x });
+    try {
+      if (!NAME.test(String(m.collection || ""))) throw new Error("Unknown collection");
+      const url = `${base}/data/${m.collection}`;
+      const rid = Number(m.rid);
+      if (m.op === "list") return reply(true, (await get(url)).records);
+      if (m.op === "add") return reply(true, await get(url, { method: "POST", body: JSON.stringify(m.data ?? {}) }));
+      if (!Number.isInteger(rid)) throw new Error("Unknown record");
+      if (m.op === "update") return reply(true, await get(`${url}/${rid}`, { method: "PATCH", body: JSON.stringify(m.data ?? {}) }));
+      if (m.op === "remove") return reply(true, await get(`${url}/${rid}`, { method: "DELETE" }));
+      throw new Error("Unknown operation");
+    } catch (err) { reply(false, err.message); }
+  });
+  frame.addEventListener("load", () => send({ type: "hello", me: meta.me, collections: meta.collections }));
+  msg.hidden = true; frame.hidden = false;
+
+  // Changes by anyone (this person on another device, other members) reach the app as onChange
+  let last = null, timer = null;
+  const changed = () => { clearTimeout(timer); timer = setTimeout(() => send({ type: "change" }), 250); };
+  try {
+    const es = new EventSource("/api/live/stream");
+    es.onmessage = ev => { const v = JSON.parse(ev.data).v; if (last !== null && v !== last) changed(); last = v; };
+  } catch { /* no live updates: the app can still call list() */ }
+})();
+</script>
+</body>
+</html>

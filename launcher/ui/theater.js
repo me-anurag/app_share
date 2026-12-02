@@ -8,7 +8,7 @@
 const Theater = (() => {
   const $ = id => document.getElementById(id);
   const esc = s => CC.esc(s);
-  const NAME = { builder: "Builder", data: "Data", design: "Design", access: "Access", insights: "Insights", review: "Review", reminder: "Reminder" };
+  const NAME = { planner: "Planner", rules: "Rules", schedules: "Schedules", screens: "Screens", code: "Code", program: "Program", site: "Site", assistant: "Assistant", builder: "Builder", data: "Data", design: "Design", access: "Access", insights: "Insights", review: "Review", reminder: "Reminder" };
   const FIELD_ICON = { file: "inbox", short_text: "pencil", long_text: "list", number: "chart", email: "message", date: "list", select: "list", radio: "check", checkbox: "check", rating: "spark", info: "message" };
 
   // -------------------------------------------------------------- the lines (one per kind of run)
@@ -27,6 +27,22 @@ const Theater = (() => {
       ],
       edges: [["req", "brief"], ["brief", "data"], ["brief", "access"], ["data", "design"], ["data", "assemble", "over"],
               ["design", "assemble"], ["access", "assemble"], ["assemble", "valid"], ["valid", "app"], ["valid", "assemble", "reject"]],
+    },
+    planner: {
+      cls: "plan", title: "Build line · the Planner team", sub: "An app built part by part: plan → data → rules and schedules → screens → checked and tested → saved as a version.",
+      stations: [
+        { id: "req", kind: "person", icon: "phone", name: "Request", job: "What the person asked for", span: true },
+        { id: "planner", agent: "planner", name: "Planner", job: "Decides what the app needs and briefs each agent", span: true },
+        { id: "data", agent: "data", name: "Data agent", job: "Collections, fields, and who sees which records", span: true },
+        { id: "rules", agent: "rules", name: "Rules agent", job: "Calculations, checks, limits, stages" },
+        { id: "schedules", agent: "schedules", name: "Schedules agent", job: "Reminders on a timer or when records change" },
+        { id: "screens", agent: "screens", name: "Screens agent", job: "What each person sees: forms, lists, boards" },
+        { id: "code", agent: "code", name: "Code agent", job: "Only when no ready part fits — tested in a browser" },
+        { id: "checks", kind: "validator", name: "Check + test", job: "Plain code: checks every part, then uses the app as its people", span: true },
+        { id: "app", kind: "app", icon: "server", name: "App saved", job: "A new version, with the Tester's report", span: true },
+      ],
+      edges: [["req", "planner"], ["planner", "data"], ["data", "rules"], ["data", "schedules"], ["rules", "screens"], ["schedules", "screens"],
+              ["screens", "code", "down"], ["code", "screens", "up"], ["screens", "checks"], ["checks", "app"], ["checks", "planner", "reject"]],
     },
     review: {
       cls: "single", title: "Review line", sub: "Every new submission is read before the owner opens it.",
@@ -67,8 +83,13 @@ const Theater = (() => {
   // what travels on each conveyor (shown as a label on the arrow and on the moving card)
   const BUILD_LABELS = { "req>brief": "request", "brief>data": "brief", "brief>access": "brief", "data>design": "fields", "data>assemble": "fields",
     "design>assemble": "look", "access>assemble": "audience", "assemble>valid": "draft", "valid>app": "approved", "valid>assemble": "fix it" };
+  const PLAN_LABELS = { "req>planner": "request", "planner>data": "brief", "data>rules": "data", "data>schedules": "data",
+    "rules>screens": "rules", "schedules>screens": "schedules", 
+    "screens>checks": "blueprint", "checks>app": "tested", "checks>planner": "fix it" };
+  const PLAN_PARTS = ["data", "rules", "schedules", "screens"];
   const FIRST_LABEL = { review: "file", reminder: "deadline", insights: "question" };
-  const CARD_ICON = { request: "message", brief: "send", fields: "list", look: "spark", audience: "users", draft: "blueprint", approved: "check",
+  const CARD_ICON = { collections: "list", rules: "shield", schedules: "bell", blueprint: "blueprint", tested: "check", "part brief": "send", "custom part": "code",
+    request: "message", brief: "send", fields: "list", look: "spark", audience: "users", draft: "blueprint", approved: "check",
     "fix it": "alert", "fix this": "alert", change: "pencil", file: "inbox", deadline: "bell", question: "message", answer: "message", done: "check" };
 
   // -------------------------------------------------------------- state
@@ -137,7 +158,8 @@ const Theater = (() => {
             <h2>Rehearse</h2>
             <p class="sub">Replays a recorded run so you can show the workflow without a phone or an API key. Labelled as a simulation.</p>
             <div class="th-controls">
-              <button class="btn primary" data-demo="builder">${CC.icon("play")}Build (team)</button>
+              <button class="btn primary" data-demo="planner">${CC.icon("play")}Build (Planner team)</button>
+              <button class="btn" data-demo="builder">${CC.icon("play")}Build (form team)</button>
               <button class="btn" data-demo="review">${CC.icon("play")}Review</button>
               <button class="btn" data-demo="reminder">${CC.icon("play")}Reminder</button>
               <button class="btn" data-demo="insights">${CC.icon("play")}Insights</button>
@@ -163,7 +185,7 @@ const Theater = (() => {
       if (CC.mode !== "agents" || e.code !== "Space" || e.target.matches("input, textarea, button")) return;
       e.preventDefault(); togglePause();
     });
-    buildLine("builder");
+    buildLine("planner");
     benchIdle();
     renderMode();
     new ResizeObserver(() => drawEdges()).observe($("line"));
@@ -216,10 +238,11 @@ const Theater = (() => {
 
   // -------------------------------------------------------------- building a line
   function stationHtml(s, i, n) {
-    const fig = s.agent ? `<div class="char ${s.agent} idle">${CHAR.svg(s.agent)}</div>`
+    const fig = s.agent ? `<div class="char ${CHAR.base(s.agent)} ${s.agent} idle">${CHAR.svg(s.agent)}</div>`
       : s.kind === "validator" ? `<div class="prop stamp">${stampSvg()}</div>`
       : `<div class="prop ${s.tool ? "tool" : ""}">${CC.icon(s.icon || "wrench")}</div>`;
-    return `<div class="st ${s.span && lineKey === "builder" ? "span2" : ""}" id="st-${s.id}" data-state="wait" style="${lineKey === "builder" ? `grid-area:${s.id}` : ""}">
+    const lanes = lineKey === "builder" || lineKey === "planner";
+    return `<div class="st ${s.span && lanes ? "span2" : ""}" id="st-${s.id}" data-state="wait" style="${lanes ? `grid-area:${s.id}` : ""}">
       <span class="st-claude">CLAUDE</span>
       <div class="st-top"><span class="st-n">${n}</span><span class="st-name">${esc(s.name)}</span><span class="st-light"></span></div>
       <div class="st-fig">${fig}<span class="tdots"><i></i><i></i><i></i></span><span class="okb">${CC.icon("check")}</span></div>
@@ -238,10 +261,11 @@ const Theater = (() => {
     el.className = "line " + line.cls;
     if (line.cls === "single") el.style.setProperty("--n", line.stations.length);
     // order numbers: build line counts parallel stations as one step
-    const order = key === "builder" ? { req: 1, brief: 2, data: 3, access: 3, design: 4, assemble: 5, valid: 6, app: 7 } : null;
+    const order = key === "builder" ? { req: 1, brief: 2, data: 3, access: 3, design: 4, assemble: 5, valid: 6, app: 7 }
+      : key === "planner" ? { req: 1, planner: 2, data: 3, rules: 4, schedules: 4, screens: 5, code: 5, checks: 6, app: 7 } : null;
     el.innerHTML = `<svg class="edges" id="edges"></svg>` + line.stations.map((s, i) => stationHtml(s, i, order ? order[s.id] : i + 1)).join("");
     if (!line.edges) line.edges = line.stations.slice(1).map((s, i) => [line.stations[i].id, s.id]);
-    line.labels = key === "builder" ? BUILD_LABELS : {
+    line.labels = key === "builder" ? BUILD_LABELS : key === "planner" ? PLAN_LABELS : {
       [`req>agent`]: FIRST_LABEL[key], [`${line.stations[line.stations.length - 2].id}>out`]: key === "insights" ? "answer" : "result" };
     edgeState = {};
     line.edges.forEach(([a, b, how]) => { edgeState[`${a}>${b}`] = how === "reject" ? "hidden-edge" : ""; });
@@ -296,8 +320,12 @@ const Theater = (() => {
         const top = Math.min(...line.stations.map(x => R(x.id).t));       // above the highest station, so it never crosses one
         const y = Math.max(6, top - 14), xg = Bb.l - 16;
         d = rounded([[A.r - 26, A.t], [A.r - 26, y], [xg, y], [xg, Bb.t + PAD], [Bb.l - END, Bb.t + PAD]]);
+      } else if (how === "down") {           // straight down to the station underneath
+        d = `M${A.cx - 16},${A.b} L${A.cx - 16},${Bb.t - END}`;
+      } else if (how === "up") {
+        d = `M${A.cx + 16},${A.t} L${A.cx + 16},${Bb.b + END}`;
       } else if (how === "reject") {        // Validator → Assembly: down, back along the bottom, up into Assembly
-        const y = Math.max(A.b, Bb.b) + 16;
+        const y = Math.max(...line.stations.map(x => R(x.id).b)) + 16;      // below every station, never through one
         d = rounded([[A.cx, A.b], [A.cx, y], [Bb.cx, y], [Bb.cx, Bb.b + END]]);
       } else {
         const lo = Math.max(A.t, Bb.t) + PAD, hi = Math.min(A.b, Bb.b) - PAD;
@@ -572,6 +600,7 @@ const Theater = (() => {
 
   /** Which station an agent's own work shows up at. */
   function home(run, k) {
+    if (lineKey === "planner") return $("st-" + k) ? k : null;
     if (lineKey !== "builder") return k === run.agent ? "agent" : null;
     if (k === "builder") return run.link ? "app" : run.phase === "assemble" ? "assemble" : "brief";
     return k;   // data / design / access
@@ -584,6 +613,7 @@ const Theater = (() => {
     if (!run) return;
     const lead = runs.get(top);
     if (!lead) return;
+    if (lineKey === "planner" && formTeam(run)) return formTeamEvent(ev, run, lead);
     const sid = home(lead, k);
 
     if (ev.type === "agent_llm_start") {
@@ -598,14 +628,15 @@ const Theater = (() => {
       renderSteps();
       await wait(run.parent ? 200 : 400);
     } else if (ev.type === "agent_tool") {
-      await (lineKey === "builder" ? buildTool(ev, lead) : singleTool(ev, lead));
+      await (lineKey === "builder" ? buildTool(ev, lead) : lineKey === "planner" ? planTool(ev, lead) : singleTool(ev, lead));
     } else if (ev.type === "agent_tool_result") {
-      await (lineKey === "builder" ? buildResult(ev, lead) : singleResult(ev, lead));
+      await (lineKey === "builder" ? buildResult(ev, lead) : lineKey === "planner" ? planResult(ev, lead) : singleResult(ev, lead));
     } else if (ev.type === "agent_reply") {
       if (run.parent) {                                   // a specialist hands its part back
         thinking.delete(k); renderClaude();
-        st(k, "done", "Part delivered to the Builder");
-        say(k, "Done — over to you, Builder", "ok");
+        const to = lineKey === "planner" ? (k === "code" ? "Screens agent" : "Planner") : "Builder";
+        st(k, "done", `Part delivered to the ${to}`);
+        say(k, `Done — over to you, ${to}`, "ok");
         await wait(350);
         return;
       }
@@ -630,6 +661,11 @@ const Theater = (() => {
     const k = ev.agent;
     if (ev.parent && runs.has(ev.parent)) {              // a specialist picks up its brief
       runs.set(ev.run_id, { id: ev.run_id, agent: k, parent: ev.parent });
+      if (lineKey === "planner" && !formTeam(runs.get(ev.run_id))) {
+        st(k, "active", "Read the brief, starting");
+        say(k, { data: "What does this app keep?", rules: "What must always hold?", schedules: "When should it speak up?",
+                 screens: "Who sees what?", code: "I'll write that part" }[k] || "On it!");
+      }
       if (lineKey === "builder") {
         st(k, "active", "Read the brief, starting");
         say(k, { data: "On it — what should we ask?", access: "I'll find who it's for", design: "I'll make it read well" }[k] || "On it!");
@@ -651,6 +687,14 @@ const Theater = (() => {
       await carry("req", "brief", "request");
       st("brief", "active", "Reading the request");
       say("brief", "Got it — let me plan this");
+    } else if (k === "planner") {
+      benchPlan(run);
+      st("req", "done", `<b>${who}</b>: “${esc(ev.message || "")}”`);
+      step({ icon: "phone", text: `<b>${who}</b> asked for an app`, sub: `“${esc(ev.message || "")}”`, at: "req" });
+      narrate("message", `<b>${who}</b> asks for an app: <span class="q">“${esc(ev.message || "")}”</span> The <b>Planner</b> leads the team.`);
+      await carry("req", "planner", "request");
+      st("planner", "active", "Working out what the app needs");
+      say("planner", "Let me plan the parts");
     } else {
       benchSingle(k, run);
       const trig = k === "review" ? `New submission from <b>${who}</b>` : k === "reminder"
@@ -872,6 +916,271 @@ const Theater = (() => {
     }
   }
 
+  // ---------------------------------------------------------- the Planner line
+  /** The form team (files, quizzes, sites) works for the Planner as one unit: its inner steps are not drawn on this line. */
+  function formTeam(run) {
+    for (let r = run; r; r = r.parent ? runs.get(r.parent) : null) if (r.agent === "builder") return true;
+    return false;
+  }
+  async function formTeamEvent(ev, run, lead) {
+    if (ev.type === "agent_llm_end") { lead.calls = (lead.calls || 0) + 1; lead.tin = (lead.tin || 0) + (ev.tokens_in || 0); lead.tout = (lead.tout || 0) + (ev.tokens_out || 0); renderSteps(); }
+    if (ev.type === "agent_tool" && ev.tool === "save_app") step({ who: "builder", text: "The form team saves the app", sub: esc(ev.summary || ""), at: "planner" });
+    if (ev.type === "agent_tool_result" && ev.tool === "save_app" && ev.ok) {
+      lead.saved = true;
+      st("app", "done", `Saved by the form team · <span class="mono">${esc(ev.link || "")}</span>`);
+      step({ icon: "server", text: "App saved by the form team", sub: esc(ev.link || ""), cls: "ok", at: "app" });
+    }
+    await wait(150);
+  }
+
+  function benchPlan(run) {
+    $("bench").className = "bench2 build";
+    const sec = id => `<div class="sec" id="p-${id}"><div><div class="d-ph">${{ data: "collections and sharing", rules: "calculations, checks, limits, stages",
+      schedules: "reminders and timed messages", screens: "screens for each kind of person" }[id]} — from the ${NAME[id]} agent</div></div><span class="from ${id}">${NAME[id]}</span></div>`;
+    $("bench").innerHTML = `
+      <div class="bx"><div class="bx-h"><span>On the bench · <b>the blueprint being assembled</b></span><span id="draftState">parts arriving</span></div>
+        <div class="draft" id="draft">${PLAN_PARTS.map(sec).join("")}<div class="stamp-zone" id="dStamp"></div></div>
+        <div id="dProblems"></div>
+      </div>
+      <div class="bx"><div class="bx-h"><span>The Tester's people</span><span id="madeState">used after every save</span></div>
+        <div class="made pending" id="made">
+          <div class="mk-row"><span class="mk-i">${CC.icon("users")}</span><div><div class="mk-t">Pretend people</div>
+            <div class="mk-s">The Tester uses the app as each of them, in memory — no AI, no real data.</div>
+            <div class="names" id="pPeople">${["creator", "editor", "member A", "member B", "viewer", "guest"].map(x => `<span>${x}</span>`).join("")}</div></div></div>
+          <div class="mk-row"><span class="mk-i">${CC.icon("shield")}</span><div><div class="mk-t">What it checks</div>
+            <div class="mk-s" id="pChecks">Sharing, data, rules, stages, limits, calculations, schedules.</div></div></div>
+          <div class="mk-row"><span class="mk-i">${CC.icon("link")}</span><div><div class="mk-t">Saved version</div><div class="mk-s link-out" id="mkLink">not saved yet</div></div></div>
+        </div>
+      </div>`;
+  }
+  function pSec(id, line1, items, problem = "") {
+    const s = $("p-" + id);
+    if (!s) return;
+    s.innerHTML = `<div><div class="d-title" style="font-size:.95rem">${esc(line1 || "")}</div>
+      ${items?.length ? `<div style="display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.35rem">${items.map(x => chip(x)).join("")}</div>` : ""}
+      ${problem ? `<div class="d-red">× ${esc(problem)}</div>` : ""}</div><span class="from ${id}">${NAME[id]}</span>`;
+    s.classList.remove("slot-in"); void s.offsetWidth; s.classList.add("slot-in");
+    const got = PLAN_PARTS.filter(x => $("p-" + x)?.querySelector(".d-title")).length;
+    if ($("draftState")) $("draftState").textContent = `${got} of 4 parts in`;
+  }
+  const SECTION_OF = t => (t.match(/^(?:check|submit)_(data|rules|schedules|screens)$/) || [])[1];
+  const ASKS = { ask_data_agent: "data", ask_rules_agent: "rules", ask_schedules_agent: "schedules", ask_screens_agent: "screens" };
+
+  async function planTool(ev, run) {
+    const k = ev.agent, t = ev.tool;
+    if (k === "planner") {
+      const to = ASKS[t];
+      if (to) {
+        run.asked.push(to);
+        st(to, "queued", "Brief received");
+        out(to, chip(ev.summary || "brief"));
+        const last = run.steps[run.steps.length - 1];
+        const parallel = last && last.kind === "handout" && to !== "data" && to !== "screens" && last.names.every(n => n === "Rules" || n === "Schedules");
+        if (parallel) { last.names.push(NAME[to]); last.text = `Planner briefed the ${last.names.join(" and ")} agents — at the same time`; renderSteps(); }
+        else { const s = step({ who: "planner", text: `Planner briefed the ${NAME[to]} agent`, sub: esc(ev.summary || ""), at: "planner" }); s.kind = "handout"; s.names = [NAME[to]]; }
+        if (to === "data") {
+          narrate("send", `The <b>Planner</b> starts with the data: what the app keeps and who sees which records. Everything else is built on it.`);
+          say("planner", "Data first, please");
+          await carry("planner", "data", "brief");
+        } else if (to === "screens") {
+          narrate("send", `With the data and the rules in place, the <b>Screens agent</b> decides what each person sees.`);
+          await Promise.all(["rules", "schedules"].filter(x => stateOf(x) === "done").map(x => carry(x, "screens", x)));
+        } else {
+          if (parallel) narrate("send", `The <b>Rules</b> and <b>Schedules</b> agents work <b>at the same time</b> — both only need the data.`);
+          await carry("data", to, "collections");
+        }
+        return;
+      }
+      if (t === "use_form_team") {
+        ["data", "rules", "schedules", "screens", "code"].forEach(x => st(x, "skip", "Not needed — the form team handles this"));
+        st("planner", "active", "Handed to the form team");
+        step({ who: "planner", text: "Planner handed this to the form team", sub: esc(ev.summary || "") + " — files, quizzes, anonymous answers and sites are built there", at: "planner" });
+        narrate("send", `This one needs the form engine (files, quizzes, anonymous answers or a site), so the <b>Planner</b> hands it to the <b>form team</b>.`);
+        say("planner", "This one's for the form team");
+        await wait(700); return;
+      }
+      if (t === "find_parts") {
+        st("planner", "active", "Looking in the parts store");
+        say("planner", "Built something like this before?");
+        narrate("lens", `First the <b>Planner</b> looks in the <b>parts store</b>: apps built here before that people use and that passed the Tester.`);
+        await wait(500); return;
+      }
+      if (t === "start_from_part") {
+        st("planner", "active", "Starting from a stored app");
+        await wait(300); return;
+      }
+      if (t === "get_current_app") {
+        st("planner", "active", "Opening the current app");
+        step({ who: "planner", text: "Planner opened the current app", sub: "to change it", at: "planner" });
+        await wait(500); return;
+      }
+      if (t === "list_groups" || t === "search_people") {
+        st("planner", "active", t === "list_groups" ? "Reading the real group directory" : `Looking people up: ${esc(ev.summary || "")}`);
+        await wait(400); return;
+      }
+      if (t === "save_app") {
+        const retry = !!run.rejected;
+        st("planner", "done", retry ? "Fixed — saving again" : "All parts in — saving");
+        step({ who: "planner", text: retry ? "Planner saves again after the fix" : "Planner sends the blueprint to be checked and tested", sub: esc(ev.summary || ""), at: "planner" });
+        narrate("shield", `Before anything is saved, the <b>Validator</b> checks every part and how they fit, then the <b>Tester</b> uses the app as its people.`);
+        say("planner", retry ? "Fixed — check again please" : "Check and test it, please");
+        await carry("screens", "checks", "blueprint");
+        st("checks", "active", "Validating the parts, then testing as six people…");
+        say("checks", "Using it as everyone…");
+        $("made")?.classList.remove("pending");
+        document.querySelectorAll("#pPeople span").forEach((x, i) => { x.className = "missing"; x.style.animationDelay = i * 120 + "ms"; });
+        await wait(900);
+        return;
+      }
+      return;
+    }
+    // a team member's own tools
+    const sec = SECTION_OF(t);
+    if (sec && t.startsWith("check_")) {
+      st(k, "active", `Checking: ${esc(ev.summary || "")}`);
+      say(k, "Does this hold up?");
+      await wait(500); return;
+    }
+    if (sec) {
+      const what = (ev.summary || "").replace(/^deliver /, "");
+      st(k, "active", `Delivering ${esc(what)}`);
+      pSec(sec, what, ev.items || []);
+      step({ who: k, text: `${NAME[k]} agent delivered its part`, sub: esc(what) + (ev.items?.length ? " · " + ev.items.map(esc).join(" · ") : ""), cls: "ok" });
+      await wait(500); return;
+    }
+    if (t === "get_draft") { st(k, "active", "Reading the parts so far"); await wait(300); return; }
+    if (t === "find_custom_parts") { st(k, "active", "Looking for a tested custom part in the store"); await wait(400); return; }
+    if (t === "ask_code_agent") {
+      st("screens", "queued", "Waiting for the Code agent's part");
+      st("code", "queued", "Brief received");
+      step({ who: "screens", text: "Screens asked the Code agent for a part", sub: esc(ev.summary || "") + " — no ready part fits", at: "screens" });
+      narrate("code", `No ready part fits, so the <b>Screens agent</b> asks the <b>Code agent</b> to write one. It runs in a sandbox and is tested in a real browser first.`);
+      say("screens", "Code, I need one custom part");
+      await carry("screens", "code", "part brief");
+      return;
+    }
+    if (t === "test_part" || t === "submit_part") {
+      st("code", "active", t === "test_part" ? "Testing the part in a headless browser" : "Delivering the part");
+      say("code", t === "test_part" ? "Trying it in a browser…" : "Tested — here it is");
+      await wait(600); return;
+    }
+  }
+
+  async function planResult(ev, run) {
+    const k = ev.agent, t = ev.tool;
+    if (k === "planner") {
+      const from = ASKS[t];
+      if (from) {
+        if (!ev.ok) { st(from, "bad", esc(ev.summary || "couldn't finish"), true); step({ who: from, text: `${NAME[from]} agent couldn't finish`, sub: esc(ev.summary || ""), cls: "bad" }); await wait(800); return; }
+        st(from, "done", `Delivered: ${esc(ev.summary || "")}`);
+        out(from, (ev.items || []).slice(0, 3).map(x => chip(x, "ok")).join("") || chip(ev.summary || "done", "ok"));
+        pSec(from, ev.summary, ev.items || []);
+        if (run.rejected && stateOf("checks") === "bad") st("checks", "queued", "Fix received — ready to check again");
+        await wait(300); return;
+      }
+      if (t === "use_form_team") { st("planner", "active", "The form team finished"); await wait(300); return; }
+      if (t === "find_parts") {
+        step({ icon: "lens", text: ev.items?.length ? `Parts store: ${esc(ev.summary || "")}` : "Parts store: nothing similar yet", sub: (ev.items || []).map(esc).join(" · ") || "built from scratch", at: "planner" });
+        await wait(400); return;
+      }
+      if (t === "start_from_part" && ev.ok) {
+        const S = ev.sections || {};
+        PLAN_PARTS.forEach(k => { if (S[k]) { pSec(k, `from “${ev.title || ""}”`, S[k]); st(k, "done", "Taken from the stored app"); out(k, chip("from the store", "ok")); } });
+        step({ icon: "blueprint", text: `Started from a stored app: “${esc(ev.title || "")}”`, sub: "all four parts copied; only what differs gets briefed", cls: "ok", at: "planner" });
+        narrate("blueprint", `The <b>Planner</b> starts from <b>“${esc(ev.title || "")}”</b>, a tested app from the store. Only the parts that differ go to the agents — fewer Claude calls.`);
+        say("planner", "Starting from one that worked", "ok");
+        await wait(800); return;
+      }
+      if (t === "save_app") return planSaved(ev, run);
+      return;
+    }
+    const sec = SECTION_OF(t);
+    if (sec && !ev.ok) {
+      const p = (ev.problems || [])[0] || ev.summary;
+      st(k, "bad", `Problem: ${esc(p)} — fixing it`, true);
+      pSec(sec, "draft refused", [], p);
+      step({ who: k, text: `${NAME[k]} agent's draft was refused`, sub: esc(p), cls: "bad" });
+      say(k, "Not right yet — fixing", "bad", 3000);
+      narrate("alert", `The platform refused the <b>${NAME[k]} agent's</b> draft: <b>${esc(p)}</b>. It fixes it before handing anything over.`);
+      await wait(1000);
+      st(k, "active", "Fixing it");
+      return;
+    }
+    if (sec) { if (t.startsWith("check_")) st(k, "active", "Valid"); await wait(250); return; }
+    if (t === "test_part") {
+      st("code", ev.ok ? "active" : "bad", ev.ok ? "Passed the browser test" : `Browser test: ${esc((ev.problems || [])[0] || ev.summary || "")}`, !ev.ok);
+      say("code", ev.ok ? "Works in the browser" : "Broke in the browser — fixing", ev.ok ? "ok" : "bad");
+      if (!ev.ok) step({ who: "code", text: "Code agent's part failed its browser test", sub: esc((ev.problems || [])[0] || ""), cls: "bad", at: "code" });
+      await wait(600); return;
+    }
+    if (t === "ask_code_agent") {
+      if (ev.ok) {
+        st("code", "done", esc(ev.summary || "Part delivered"));
+        step({ who: "code", text: "Code agent delivered a tested part", sub: esc(ev.summary || ""), cls: "ok", at: "code" });
+        await carry("code", "screens", "custom part");
+        st("screens", "active", "Placing the custom part");
+      } else st("code", "bad", esc(ev.summary || ""), true);
+      await wait(300); return;
+    }
+  }
+
+  async function planSaved(ev, run) {
+    const stamp = (word, col) => { $("dStamp").innerHTML = `<div class="stamp-tool">${stampSvg()}</div><div class="stamp-mark">${markSvg(word, col)}</div>`; };
+    if (ev.ok && ev.needs_confirmation) {
+      run.waiting = true;
+      st("checks", "done", "Valid and tested");
+      st("app", "queued", "Waiting for the person's OK — saved records would change");
+      stamp("ASK FIRST", "#c98500");
+      $("dProblems").innerHTML = `<ul class="problems">${(ev.items || []).map(p => `<li>! ${esc(p)}</li>`).join("")}</ul>`;
+      step({ icon: "alert", text: "Not saved yet: the change affects records people already saved", sub: (ev.items || []).map(esc).join("; ") + " — the Planner asks the person first", cls: "bad", at: "checks" });
+      narrate("alert", `This change would affect <b>records people already saved</b>. Nothing is saved until the person says yes.`);
+      say("checks", "Ask the person first", "bad", 3400);
+      await wait(1200); return;
+    }
+    if (ev.ok) {
+      run.saved = true; run.waiting = false;
+      $("dProblems").innerHTML = "";
+      if (run.rejected) edge("checks", "planner", "skip");
+      st("checks", "done", `${run.rejected ? "Passed after the fix" : "Passed"} · Tester: ${esc(ev.tested || "passed")}`);
+      stamp("PASSED", "#2f8a4c");
+      $("draftState").textContent = "valid and tested";
+      document.querySelectorAll("#pPeople span").forEach(x => { x.className = "sent"; });
+      $("pChecks").innerHTML = `<b>${esc(ev.tested || "passed")}</b> — sharing, data, rules, stages, limits, calculations, schedules.`;
+      step({ icon: "shield", text: "Validator and Tester passed it", sub: `every part valid · Tester: ${esc(ev.tested || "passed")}`, cls: "ok", at: "checks" });
+      say("checks", "Works for everyone", "ok");
+      await wait(700);
+      await carry("checks", "app", "tested");
+      st("app", "done", `Version ${esc(ev.version || 1)} · <span class="mono">${esc(ev.link || "")}</span>`);
+      out("app", (ev.screens || []).slice(0, 3).map(x => chip(x, "ok")).join("") + chip(ev.link || "link", "ok"));
+      $("mkLink").textContent = `${ev.link || ""} · version ${ev.version || 1}`;
+      $("madeState").textContent = "passed";
+      step({ icon: "server", text: `Saved as version ${esc(ev.version || 1)}`, sub: `${esc(ev.link || "")} · the Tester's report is kept with it`, cls: "ok", at: "app" });
+      narrate("check", `Saved as <b>version ${esc(ev.version || 1)}</b> at <span class="mono">${esc(ev.link || "")}</span>. It runs on the platform's engine; the person checks it and presses Share.`);
+      say("app", "Saved!", "ok", 3000);
+      await wait(1200); return;
+    }
+    // sent back: each problem goes to the agent that owns it
+    run.rejected = (run.rejected || 0) + 1;
+    const by = ev.by_agent || {}, owners = Object.keys(by);
+    const ownerId = n => ({ "Data agent": "data", "Rules agent": "rules", "Schedules agent": "schedules", "Screens agent": "screens", "Code agent": "code" })[n] || null;
+    st("checks", "bad", `${ev.tester ? "Tester" : "Validator"}: sent back to the ${esc(owners.join(", ") || "Planner")}`, true);
+    stamp(ev.tester ? "TEST FAILED" : "SENT BACK", "#d03b3b");
+    $("dProblems").innerHTML = owners.length
+      ? owners.map(o => `<div class="d-red" style="margin-top:.4rem"><b>${esc(o)}</b></div><ul class="problems">${by[o].map(p => `<li>× ${esc(p)}</li>`).join("")}</ul>`).join("")
+      : `<ul class="problems">${(ev.problems?.length ? ev.problems : [ev.summary]).map(p => `<li>× ${esc(p)}</li>`).join("")}</ul>`;
+    owners.forEach(o => { const id = ownerId(o); if (id) { st(id, "bad", `To fix: ${esc(by[o][0] || "")}`, true); say(id, "That's mine — fixing", "bad", 3200); } });
+    if (ev.tester) document.querySelectorAll("#pPeople span").forEach(x => { x.className = "missing"; });
+    step({ icon: "shield", text: `${ev.tester ? "The Tester" : "The Validator"} sent it back`, sub: owners.length ? owners.map(o => `${esc(o)}: ${esc(by[o][0] || "")}`).join("; ") : esc(ev.summary || ""), cls: "bad", at: "checks" });
+    narrate("alert", ev.tester
+      ? `The <b>Tester</b> used the app as its people and found a problem. It names the agent that owns it: <b>${esc(owners.join(", "))}</b>.`
+      : `The <b>Validator</b> found a problem in <b>${esc(owners.join(", ") || "the blueprint")}</b>. It goes back to that agent.`);
+    say("checks", owners.length ? `Back to the ${owners[0]}` : "Not saved", "bad", 3400);
+    edge("checks", "planner", "");
+    await carry("checks", "planner", "fix it", "bad");
+    st("planner", "active", `Asking the ${esc(owners.join(", ") || "team")} to fix it`);
+    await wait(800);
+  }
+
   // ---------------------------------------------------------- single-agent lines: tools
   /** Move the work item forward along a single line, marking stations it passes without using as skipped. */
   async function advance(from, to, label, kind = "") {
@@ -961,7 +1270,13 @@ const Theater = (() => {
     const k = ev.agent;
     thinking.clear(); renderClaude();
     run.state = "done"; run.ms = ev.ms;
-    if (lineKey === "builder") {
+    if (lineKey === "planner") {
+      line.stations.filter(s => s.agent && s.agent !== "planner" && stateOf(s.id) === "wait").forEach(s => st(s.id, "skip", "Not needed this time"));
+      st("planner", "done", "Replied to the person");
+      if (!run.saved) st("app", run.waiting ? "queued" : "skip", run.waiting ? "Waiting for the person's OK" : "Nothing saved this time");
+      step({ who: "planner", text: "Planner replied to the person", sub: `${((ev.ms || 0) / 1000).toFixed(1)} s from request to reply`, cls: "ok", at: "planner" });
+      say("planner", run.saved ? "Done — ready to share" : "Over to you", "ok", 3400);
+    } else if (lineKey === "builder") {
       st("assemble", stateOf("assemble") === "bad" ? "bad" : "done");
       st("app", "done", run.link ? `Live at <span class="mono">${esc(run.link)}</span> · reply sent` : "Reply sent");
       step({ who: "builder", text: "Builder replied to the person", sub: `${((ev.ms || 0) / 1000).toFixed(1)} s from request to reply`, cls: "ok", at: "app" });

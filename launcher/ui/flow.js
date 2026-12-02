@@ -14,7 +14,8 @@ const Flow = (() => {
   const tok = (i, o) => `${CC.num(i)} in · ${CC.num(o)} out`;
   const json = v => `<pre class="fl-json">${E(JSON.stringify(v, null, 2))}</pre>`;
   const AGENT = { builder: "Builder", data: "Data agent", design: "Design agent", access: "Access agent",
-                  review: "Review agent", reminder: "Reminder agent", insights: "Insights agent", site: "Site agent" };
+                  review: "Review agent", reminder: "Reminder agent", insights: "Insights agent", site: "Site agent",
+                  planner: "Planner", rules: "Rules agent", schedules: "Schedules agent", screens: "Screens agent", code: "Code agent", program: "Program agent", assistant: "Assistant" };
 
   // -------------------------------------------------------------- skeleton
   function skeleton() {
@@ -104,7 +105,8 @@ const Flow = (() => {
   // -------------------------------------------------------------- model of one journey
   function model() {
     const runs = J.runs || [];
-    const builders = runs.filter(r => r.agent === "builder").sort((a, b) => a.started_at - b.started_at);
+    const builders = runs.filter(r => (r.agent === "builder" || r.agent === "planner") && !runs.some(p => p.id === r.parent_id))
+      .sort((a, b) => a.started_at - b.started_at);
     if (round == null && builders.length) round = builders[builders.length - 1].round;
     const b = builders.find(r => r.round === round) || null;
     const kids = b ? runs.filter(r => r.parent_id === b.id) : [];
@@ -159,7 +161,49 @@ const Flow = (() => {
   const Y3 = [HEAD, HEAD + 146, HEAD + 292];   // three stacked nodes
   const ROW_B = HEAD + 292 + H + 90;
   const ROBOT = new Set(["builder", "data", "design", "access", "review", "reminder", "insights"]);
+  // the form team's specialists that worked in this round (the Program agent writes a whole app; the Site agent a page)
+  const specialistsOf = M => {
+    const ran = ["program", "data", "design", "access", "site"].filter(a => M.spec(a).length);
+    return ran.length ? ran.slice(0, 3) : ["data", "design", "access"];
+  };
+
+  function plannerNodes(M) {
+    const b = M.b, now = J.app_now, ns = [];
+    const add = (id, x, y, kind, title, state, lines, sub = "") => ns.push({ id, x, y, kind, title, state, lines, sub });
+    const X = [0, 236, 472, 708, 944, 1180, 1416];
+    const bt = b.totals;
+    add("request", X[0], Y3[1], "user", "Request", "ok", [`“${short(b.input, 64)}”`, `${words(b.input)} words · ${E(b.trigger)}`], J.owner || "");
+    add("planner", X[1], Y3[1], "agent", "Planner", runState([b]),
+      [`${ms(b.ms)} · ${bt.llm_calls} calls`, `${tok(bt.tokens_in + bt.cache_read + bt.cache_write, bt.tokens_out)}`, `${usd(bt.cost)} · ${bt.tool_calls} tools`], modelName(b.model));
+    const box = (id, x, y, title) => {
+      const rs = M.spec(id), st = sumRuns(rs);
+      add(id, x, y, "agent", title, runState(rs),
+        rs.length ? [`${ms(st.ms)} · ${st.llm} calls`, `${tok(st.tin, st.tout)}`, `${usd(st.cost)} · ${st.tools} tools${rs.length > 1 ? ` · ${rs.length}×` : ""}`] : ["not needed this round"],
+        rs[0] ? modelName(rs[0].model) : "");
+    };
+    box("data", X[2], Y3[1], "Data agent");
+    box("rules", X[3], Y3[0], "Rules agent");
+    box("schedules", X[3], Y3[2], "Schedules agent");
+    box("screens", X[4], Y3[1], "Screens agent");
+    if (M.spec("code").length) box("code", X[4], Y3[2], "Code agent");
+    if (M.spec("builder").length) box("builder", X[2], Y3[0], "Form team");
+    const saves = b.steps.filter(x => x.kind === "tool" && x.name === "save_app");
+    const blocked = saves.filter(x => !x.ok && JSON.stringify(x.detail).includes("Tester"));
+    const lastOk = [...saves].reverse().find(x => x.ok && x.detail?.result?.saved);
+    const v = M.validator, vOk = v.filter(x => x.ok).length;
+    add("checks", X[5], Y3[1], "check", "Validator + Tester", !saves.length && !v.length ? "idle" : lastOk ? (blocked.length || vOk < v.length ? "warn" : "ok") : "err",
+      [v.length ? `Validator: ${vOk} of ${v.length} passed` : "Validator: —",
+       lastOk ? `Tester: ${E(lastOk.detail.result.tested || "passed")}` : blocked.length ? "Tester: blocked the save" : "Tester: not run yet",
+       blocked.length ? `${blocked.length} save(s) sent back, then fixed` : "no rework needed"], "code");
+    add("app", X[6], Y3[1], "app", "App saved", lastOk ? "ok" : "idle",
+      lastOk ? [`version ${E(lastOk.detail.result.version)}`, `${(lastOk.detail.result.screens || []).length} screen(s)`, `<span class="mono">${E(lastOk.detail.result.link || "")}</span>`] : ["not saved yet"],
+      J.app_id ? `app #${J.app_id}` : "");
+    rowB(add, M, now);
+    return ns;
+  }
+
   function nodesFor(M) {
+    if (M.b && M.b.agent === "planner") return plannerNodes(M);
     const now = J.app_now, p = J.params, b = M.b;
     const ns = [];
     const add = (id, x, y, kind, title, state, lines, sub = "") => ns.push({ id, x, y, kind, title, state, lines, sub });
@@ -172,7 +216,7 @@ const Flow = (() => {
       add("builder", CX[1], Y3[1], "agent", "Builder", runState([b]),
         [`${ms(b.ms)} · ${bt.llm_calls} calls`, `${tok(bt.tokens_in + bt.cache_read + bt.cache_write, bt.tokens_out)}`, `${usd(bt.cost)} · ${bt.tool_calls} tools${bt.retries ? ` · ${bt.retries} retry` : ""}`], modelName(b.model));
     } else add("builder", CX[1], Y3[1], "agent", "Builder", "idle", [tmpl ? "not used (template)" : "—"]);
-    ["data", "design", "access"].forEach((a, i) => {
+    specialistsOf(M).forEach((a, i) => {
       const rs = M.spec(a), s = sumRuns(rs);
       add(a, CX[2], Y3[i], "agent", AGENT[a], runState(rs),
         rs.length ? [`${ms(s.ms)} · ${s.llm} calls`, `${tok(s.tin, s.tout)}`, `${usd(s.cost)} · ${s.tools} tools${rs.length > 1 ? ` · ${rs.length}×` : ""}`]
@@ -184,7 +228,12 @@ const Flow = (() => {
       v.length ? [`${v.length} checks · ${vOk} valid`, vNo ? `${vNo} rejected → fixed` : "no rejections", `last: ${v[v.length - 1].ok ? "VALID" : "REJECTED"}`] : [tmpl ? "template is pre-validated" : "no checks this round"], "code");
     add("app", CX[4], Y3[1], "app", "App saved", p ? "ok" : "idle",
       p ? [`${p.fields} fields · ${p.required} required`, `${p.choice_options} options · ${p.file_fields} file${p.file_fields === 1 ? "" : "s"}`, `${p.active_rules} rules · ${E(p.look || "classic")}`] : ["not saved yet"], J.app_id ? `app #${J.app_id}` : "");
-    // row B: after sharing
+    rowB(add, M, now);
+    return ns;
+  }
+
+  // row B: after sharing (the same for every app)
+  function rowB(add, M, now) {
     const sh = M.ev("app_shared"), last = sh[sh.length - 1];
     add("shared", CX[0], ROW_B + Y3[1], "app", "Shared", sh.length ? "ok" : "idle",
       sh.length ? [`${last.detail.audience ?? "?"} people · ${E(last.detail.link_access)}`, short((last.detail.targets || []).join(", "), 40) || "—", `${sh.length} share change${sh.length > 1 ? "s" : ""}`] : ["not shared yet"]);
@@ -200,22 +249,33 @@ const Flow = (() => {
     const ins = M.insights, is = sumRuns(ins);
     add("insights", CX[2], ROW_B + Y3[2], "agent", "Insights agent", runState(ins),
       ins.length ? [`${ins.length} question${ins.length > 1 ? "s" : ""} answered`, `${ms(Math.round(is.ms / ins.length))} avg`, usd(is.cost)] : ["no questions yet"]);
-    return ns;
   }
   const short = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return E(s.length > n ? s.slice(0, n - 1) + "…" : s); };
   const modelName = m => E(String(m || "").replace(/^claude-/, ""));
   const words = s => String(s || "").trim().split(/\s+/).filter(Boolean).length;
   const pctBar = f => `<span class="fl-bar"><i style="width:${Math.round(Math.min(1, f) * 100)}%"></i></span> ${Math.round(f * 100)}%`;
 
-  const EDGES = [["request", "builder"], ["builder", "data"], ["builder", "design"], ["builder", "access"], ["data", "design", "dep"],
-                 ["data", "validator"], ["design", "validator"], ["access", "validator"], ["validator", "app"], ["app", "shared", "wrap"],
-                 ["shared", "responses"], ["responses", "review"], ["responses", "reminder"], ["responses", "insights"]];
+  function edgesFor(M, ns) {
+    const has = id => ns.some(n => n.id === id);
+    const e = [["app", "shared", "wrap"], ["shared", "responses"], ["responses", "review"], ["responses", "reminder"], ["responses", "insights"]];
+    if (M.b && M.b.agent === "planner") {
+      e.push(["request", "planner"], ["planner", "data"], ["data", "rules"], ["data", "schedules"], ["rules", "screens"], ["schedules", "screens"],
+             ["screens", "checks"], ["checks", "app"]);
+      if (has("code")) e.push(["screens", "code", "dep"]);
+      if (has("builder")) e.push(["planner", "builder"], ["builder", "checks"]);
+    } else {
+      const sp = specialistsOf(M);
+      e.push(["request", "builder"], ...sp.map(a => ["builder", a]), ...sp.map(a => [a, "validator"]), ["validator", "app"]);
+      if (sp.includes("data") && sp.includes("design")) e.push(["data", "design", "dep"]);
+    }
+    return e.filter(([a, b]) => has(a) && has(b));
+  }
 
   /** An agent's box: the usual box (so arrows stay clear) with the agent itself standing small on its top edge. */
   function robotHtml(n) {
     const pose = n.state === "run" ? "think" : "idle";
     return `<button class="fl-node fl-agent ag-${n.id} s-${n.state} ${node === n.id ? "sel" : ""}" data-n="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${W}px;height:${H}px" title="${E(n.title)} — an AI agent">
-      <span class="fl-fig char ${n.id} ${pose}" aria-hidden="true">${CHAR.svg(n.id)}</span>
+      <span class="fl-fig char ${CHAR.base(n.id)} ${n.id} ${pose}" aria-hidden="true">${CHAR.svg(n.id)}</span>
       <div class="fl-nh"><i class="fl-dot ${n.state}"></i><b>${E(n.title)}</b><span class="fl-ai">AI</span><span class="fl-ns">${n.sub}</span></div>
       ${n.lines.map(l => `<div class="fl-nl">${l}</div>`).join("")}
     </button>`;
@@ -223,7 +283,7 @@ const Flow = (() => {
 
   function renderCanvas(M) {
     const ns = nodesFor(M), byId = Object.fromEntries(ns.map(n => [n.id, n]));
-    const cw = CX[4] + W + 8, ch = ROW_B + Y3[2] + H + 26;
+    const cw = Math.max(...ns.map(n => n.x)) + W + 8, ch = ROW_B + Y3[2] + H + 26;
     // Orthogonal connectors with rounded corners: fan-outs read as a branching tree, fan-ins as a clean merge.
     // Each ends in a small arrowhead that stops just short of the box, and starts at a small port dot.
     const GAP = 4, R = 9, HEADL = 7, HEADW = 4;
@@ -233,7 +293,7 @@ const Flow = (() => {
       return `M${x0},${y0} H${mx - r} Q${mx},${y0} ${mx},${y0 + dy * r} V${y1 - dy * r} Q${mx},${y1} ${mx + r},${y1} H${x1}`;
     };
     const layers = { idle: [], live: [], flowing: [] };
-    EDGES.forEach(([a, b, how]) => {
+    edgesFor(M, ns).forEach(([a, b, how]) => {
       const A = byId[a], B = byId[b];
       const live = A.state !== "idle" && B.state !== "idle";
       const st = B.state === "run" && A.state !== "idle" ? "flowing" : live ? "live" : "idle";
@@ -447,10 +507,21 @@ const Flow = (() => {
         + kv([["By", E(J.owner)], ["When", new Date(M.b.started_at).toLocaleString()], ["Words", words(M.b.input)], ["Round", M.b.round === 1 ? "first build" : `edit ${M.b.round - 1}`], ["Journey", `<span class="mono">${E(J.id)}</span>`]])
         + (M.builders.length > 1 ? sec("All requests on this app", `<ol class="fl-ol">${M.builders.map(r => `<li>${E(r.input)} <span class="cell-sub">· ${ms(r.ms)}</span></li>`).join("")}</ol>`) : "")
         : sec("Origin", J.origin === "template" ? "Created from a ready-made template: no agents were involved." : "No request recorded (the app existed before tracing started).");
-    } else if (["builder", "data", "design", "access", "review", "reminder", "insights"].includes(node)) {
-      const rs = node === "builder" ? (M.b ? [M.b] : []) : ["data", "design", "access"].includes(node) ? M.spec(node) : M[node];
+    } else if (AGENT[node] && node !== "validator") {
+      const rs = M.b && M.b.agent === node ? [M.b] : ["review", "reminder", "insights"].includes(node) ? M[node] : M.spec(node);
       title = AGENT[node];
       body = (["review", "reminder", "insights"].includes(node) && rs.length > 1 ? sec("Across all runs", kvTotals(sumRuns(rs), rs.length, kv)) : "") + runsBlock([...rs].reverse());
+    } else if (node === "checks") {
+      title = "Validator + Tester";
+      const saves = (M.b ? M.b.steps : []).filter(x => x.kind === "tool" && x.name === "save_app");
+      body = sec("What they are", `<p class="fl-p">Both are plain code, not AI. The <b>Validator</b> checks each part of the blueprint and how the parts fit together. The <b>Tester</b> then uses the app as its people (the creator, an editor, members, a viewer, a guest) and checks sharing, rules, calculations and schedules. A failure goes back to the agent that owns that part.</p>`)
+        + (saves.length ? sec("Saves in this round", saves.map(x => {
+            const r = x.detail.result || {}, by = r.problems_by_agent || {};
+            return `<div class="fl-step ${x.ok && r.saved ? "" : "bad"}"><div class="fl-sl"><i class="fl-dot ${x.ok && r.saved ? "ok" : "err"}"></i><b>${x.ok && r.saved ? `Saved · version ${E(r.version)}` : r.needs_confirmation ? "Waiting for the person's OK" : "Sent back"}</b> <span class="cell-sub">${CC.clock(x.started_at)}</span></div>
+              ${r.tested ? `<div class="cell-sub">Tester: ${E(r.tested)}</div>` : ""}
+              ${Object.keys(by).length ? Object.entries(by).map(([who, ps]) => `<div class="cell-sub"><b>${E(who)}</b></div><ul class="fl-ul">${ps.map(q => `<li>${E(q)}</li>`).join("")}</ul>`).join("") : ""}
+              ${r.changes ? `<ul class="fl-ul">${r.changes.map(c => `<li>${E(c.change)} · ${E(c.records)} record(s)</li>`).join("")}</ul>` : ""}</div>`; }).join(""))
+          : `<div class="empty-note">No saves in this round yet.</div>`);
     } else if (node === "validator") {
       title = "Validator";
       body = sec("What it is", `<p class="fl-p">Plain code (not AI) that checks every app before it's saved: field types, options, file rules, dates, places, statuses. The agents' own check tools call it too.</p>`)
@@ -497,10 +568,13 @@ const Flow = (() => {
   }
 
   // -------------------------------------------------------------- the handover: from whom, what in, what it did, what out, to whom
-  const SPEC_AGENT = { ask_data_agent: "data", ask_design_agent: "design", ask_access_agent: "access", ask_site_agent: "site" };
-  const FINAL = { data: "submit_fields", design: "submit_design", access: "submit_access", site: "submit_site", review: "submit_review",
+  const SPEC_AGENT = { ask_data_agent: "data", ask_design_agent: "design", ask_access_agent: "access", ask_site_agent: "site",
+                      ask_program_agent: "program", ask_rules_agent: "rules", ask_schedules_agent: "schedules", ask_screens_agent: "screens",
+                      ask_code_agent: "code", use_form_team: "builder" };
+  const FINAL = { data: ["submit_fields", "submit_data"], design: "submit_design", access: "submit_access", site: "submit_site", review: "submit_review",
+                  rules: "submit_rules", schedules: "submit_schedules", screens: "submit_screens", program: "submit_program", code: "submit_part",
                   reminder: "send_reminders" };
-  const chip = (id, label) => ["builder", "data", "design", "access", "review", "reminder", "insights", "validator", "app", "request", "responses", "shared"].includes(id)
+  const chip = (id, label) => (AGENT[id] || ["validator", "checks", "app", "request", "responses", "shared"].includes(id))
     ? `<button class="fl-go" data-go="${id}">${E(label)}</button>` : `<b>${E(label)}</b>`;
   const clip = (v, n = 160) => { const t = typeof v === "string" ? v : JSON.stringify(v); return t && t.length > n ? t.slice(0, n - 1) + "…" : (t || ""); };
   const names = list => (list || []).map(x => x && (x.name || x.label || x.title || x.type) || x).filter(Boolean);
@@ -545,16 +619,18 @@ const Flow = (() => {
     const parent = r.parent_id ? (J.runs || []).find(x => x.id === r.parent_id) : null;
     const steps = r.steps || [];
     const tools = steps.filter(s => s.kind === "tool");
-    const fin = FINAL[r.agent] ? [...tools].reverse().find(s => s.name === FINAL[r.agent] && s.ok) : null;
-    const saved = r.agent === "builder" ? [...tools].reverse().find(s => s.name === "save_app" && s.ok) : null;
+    const fin = FINAL[r.agent] ? [...tools].reverse().find(s => [].concat(FINAL[r.agent]).includes(s.name) && s.ok) : null;
+    const lead = (r.agent === "builder" || r.agent === "planner") && !parent;
+    const saved = r.agent === "builder" || r.agent === "planner" ? [...tools].reverse().find(s => s.name === "save_app" && s.ok && (s.detail?.result?.saved ?? true)) : null;
     let from, to;
     if (parent) from = chip(parent.agent, `${AGENT[parent.agent] || parent.agent}`) + ` <span class="cell-sub">asked it to do this part</span>`;
-    else if (r.agent === "builder") from = chip("request", J.owner ? `${J.owner} (the request)` : "the person's request");
+    else if (lead) from = chip("request", J.owner ? `${J.owner} (the request)` : "the person's request");
     else if (r.agent === "review") from = chip("responses", "a new submission") + ` <span class="cell-sub">started automatically</span>`;
     else if (r.agent === "reminder") from = `<b>${r.trigger === "schedule" ? "the reminder schedule" : "the owner"}</b>`;
     else from = `<b>the owner</b> <span class="cell-sub">asked a question</span>`;
     if (parent) to = chip(parent.agent, AGENT[parent.agent]) + ` <span class="cell-sub">as the answer to its brief</span>`;
-    else if (r.agent === "builder") to = chip("validator", "Validator") + " → " + chip("app", "the saved app") + ` <span class="cell-sub">and the reply</span> → ` + chip("request", J.owner || "the person");
+    else if (r.agent === "planner") to = chip("checks", "Validator + Tester") + " → " + chip("app", "the saved app") + ` <span class="cell-sub">and the reply</span> → ` + chip("request", J.owner || "the person");
+    else if (lead) to = chip("validator", "Validator") + " → " + chip("app", "the saved app") + ` <span class="cell-sub">and the reply</span> → ` + chip("request", J.owner || "the person");
     else if (r.agent === "review") to = chip("responses", "the owner's Responses tab") + ` <span class="cell-sub">as a suggestion — a person decides</span>`;
     else if (r.agent === "reminder") to = `<b>${(fin?.detail?.args?.people || fin?.detail?.args?.emails || []).length || "the"} people who hadn't responded</b> <span class="cell-sub">as notifications</span>`;
     else to = `<b>the owner</b> <span class="cell-sub">as the chat reply</span>`;
@@ -565,7 +641,7 @@ const Flow = (() => {
     }).join("");
     const outObj = fin?.detail?.args;
     let output = "";
-    if (r.agent === "builder") {
+    if (r.agent === "builder" || r.agent === "planner") {
       output = (saved ? `<div class="fl-p">Saved the app — ${E(action(saved)[2])}</div>` : "") + `<blockquote class="fl-quote">${E(r.output || (r.status === "running" ? "…still working" : "—"))}</blockquote>`;
     } else if (outObj) {
       const { reason, ...rest } = outObj;

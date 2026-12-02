@@ -32,6 +32,7 @@ _counters = {
     "submissions": 0, "shares": 0, "apps_created": 0,
     "agent_runs": 0, "agent_errors": 0, "agent_ms": 0.0, "llm_calls": 0, "tool_calls": 0,
     "tokens_in": 0, "tokens_out": 0,
+    "records_written": 0, "writes_refused": 0, "schedule_runs": 0,      # blueprint apps
 }
 _tools = {}
 _user_cache = {}                    # session token -> (user_id, name)

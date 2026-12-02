@@ -494,6 +494,7 @@
         <div class="sec convo" id="eConvo" style="margin-top:12px"></div><div id="eProg"></div>
         <div class="card ask-box" style="margin-top:12px"><textarea id="eAsk" rows="2" placeholder="What should change?"></textarea>
           <div class="bar"><span class="grow muted tiny">${ME.agents ? "" : "Agents need an API key on the server."}</span><button class="btn primary sm" id="eGo">${ic("send")}Apply</button></div></div>`;
+      if (A.role === "owner") moveCard();
       $("eGo").onclick = async () => {
         const text = $("eAsk").value.trim();
         if (!text) return;
@@ -503,6 +504,28 @@
         editSession = r.session_id || editSession;
         $("eConvo").insertAdjacentHTML("beforeend", r.error ? `<div class="bubble err">${esc(r.error)}</div>` : `<div class="bubble agent">${esc(r.reply)}</div>`);
         if (r.app_changed) { toast("Saved"); await refreshHeader(); }
+      };
+    }
+
+    // ------------------------------------------------------------ moving the app onto the new engine (plain code, the owner decides)
+    async function moveCard() {
+      const host = ($("editPane") || $("pane"));
+      host.insertAdjacentHTML("beforeend", `<div class="sec" id="mvBox"><div class="sec-t"><h2>The new app engine</h2></div><div class="card pad muted small">Checking this app…</div></div>`);
+      let P;
+      try { P = await api(`/api/apps/${appId}/move`); } catch (e) { $("mvBox").remove(); return; }
+      const li = (xs, mark) => xs.map(x => `<li><span aria-hidden="true">${mark}</span> ${esc(x)}</li>`).join("");
+      $("mvBox").innerHTML = `<div class="sec-t"><h2>The new app engine</h2></div><div class="card pad" style="display:grid;gap:10px">
+        ${P.can ? `<p style="margin:0">This app can move to the new engine. Nothing is lost: the original responses stay, and you can go back to this version any time.</p>
+          <div><b class="small">Stays the same</b><ul style="margin:4px 0 0;padding-left:4px;list-style:none;display:grid;gap:3px;font-size:.88rem">${li(P.keeps, "✓")}</ul></div>
+          <div><b class="small">Changes</b><ul style="margin:4px 0 0;padding-left:4px;list-style:none;display:grid;gap:3px;font-size:.88rem">${li(P.changes, "•")}</ul></div>
+          <p class="muted tiny" style="margin:0">Tested before moving: ${esc(P.tested || "")}. Plain code, no AI.</p>
+          <div><button class="btn primary sm" id="mvGo">Move it</button></div>`
+        : `<p style="margin:0">This app stays on the form engine for now, which keeps working as it is:</p><ul style="margin:4px 0 0;padding-left:4px;list-style:none;display:grid;gap:3px;font-size:.88rem">${li(P.blocks, "–")}</ul>`}</div>`;
+      const go = $("mvGo");
+      if (go) go.onclick = async () => {
+        go.disabled = true; go.textContent = "Moving…";
+        try { const r = await api(`/api/apps/${appId}/move`, { method: "POST" }); toast(`Moved: ${r.records} responses copied`); location.href = `/manage/${appId}`; }
+        catch (e) { toast(e.message); go.disabled = false; go.textContent = "Move it"; }
       };
     }
 

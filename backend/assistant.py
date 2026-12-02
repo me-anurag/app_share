@@ -744,7 +744,7 @@ def _perform(conn, user, p, c, settle):
     elif k == "edit":
         s = agents.load_session(conn, None, user["id"], "builder", a["id"])
         try:
-            reply = agents.run_builder(conn, user, s, pl["change"])
+            reply = agents.run_build(conn, user, s, pl["change"])
         except agents.AgentError as e:
             raise ValueError(f"The Builder couldn't make the change: {e}")
         done = f"The Builder worked on “{a['title']}”: {_clip(reply, 300)}"
@@ -752,7 +752,7 @@ def _perform(conn, user, p, c, settle):
     elif k == "build":
         s = agents.load_session(conn, None, user["id"], "builder", None)
         try:
-            reply = agents.run_builder(conn, user, s, pl["description"])
+            reply = agents.run_build(conn, user, s, pl["description"])
         except agents.AgentError as e:
             raise ValueError(f"The Builder couldn't build it: {e}")
         if s.get("app_id"):

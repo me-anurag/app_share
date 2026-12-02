@@ -505,14 +505,19 @@ const CHAR = (() => {
   const HEAD_VIEW = { builder: "36 34 168 128", insights: "50 36 144 128", data: "44 36 152 120", design: "60 36 120 120",
     access: "54 44 132 116", review: "56 50 128 112", reminder: "50 90 140 164" };
 
+  // the Planner team and the other newer agents reuse a drawing (and its animations), recoloured in CSS
+  const BASE = { planner: "builder", rules: "review", schedules: "reminder", screens: "design", code: "data", program: "data",
+    site: "design", assistant: "insights" };
+  const base = kind => DRAW[kind] ? kind : BASE[kind] || "builder";
+
   /** Full figure or a head-and-shoulders crop (for portraits and the Live view desk). */
   function svg(kind, opts = {}) {
     const u = "c" + (++uid);
-    const inner = (DRAW[kind] || builder)(u);
-    const view = opts.crop === "head" ? HEAD_VIEW[kind] : "0 0 240 320";
+    const inner = DRAW[base(kind)](u);
+    const view = opts.crop === "head" ? HEAD_VIEW[base(kind)] : "0 0 240 320";
     const extra = opts.x !== undefined ? ` x="${opts.x}" y="${opts.y}" width="${opts.w}" height="${opts.h}"` : "";
-    return `<svg viewBox="${view}"${extra} aria-hidden="true" class="char-svg ${kind}">${inner}</svg>`;
+    return `<svg viewBox="${view}"${extra} aria-hidden="true" class="char-svg ${kind} ${base(kind)}">${inner}</svg>`;
   }
 
-  return { svg };
+  return { svg, base };
 })();

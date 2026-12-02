@@ -11,6 +11,7 @@ Numbers are for THIS laptop, one server process; the report says so.
 """
 import json
 import os
+os.environ.setdefault("APPSHARE_BUILD_LEAD", "builder")   # these measure/test the form team
 import statistics
 import subprocess
 import sys

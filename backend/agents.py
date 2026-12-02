@@ -93,9 +93,56 @@ def threadsafe(fn):
 
 # --------------------------------------------------------------------------- what the Control Center shows
 
+def _section_view(section, v):
+    """One line and a few chips for a blueprint section (the Planner team's parts)."""
+    v = v or {}
+    if section == "data":
+        cols = v.get("collections") if isinstance(v.get("collections"), dict) else v
+        cols = cols if isinstance(cols, dict) else {}
+        items = [f"{k} · {(c or {}).get('sharing')} · {len((c or {}).get('fields') or {})} fields" for k, c in list(cols.items())[:8]
+                 if isinstance(c, dict)]
+        return f"{len(cols)} collection{'s' if len(cols) != 1 else ''}", items
+    if section == "rules":
+        v = v if isinstance(v, dict) else {}
+        items = [f"{k}: {len(x) if isinstance(x, (dict, list)) else 1}" for k, x in v.items() if x]
+        return (", ".join(items) or "no rules needed"), items
+    if section == "schedules":
+        v = v if isinstance(v, list) else []
+        items = [_clip(f"{(x.get('when') or {}).get('every') or (x.get('when') or {}).get('on') or ''} → {x.get('what') or x.get('action') or 'notify'}", 60)
+                 for x in v[:6] if isinstance(x, dict)]
+        return f"{len(v)} schedule{'s' if len(v) != 1 else ''}", items
+    if section == "screens":
+        v = v if isinstance(v, list) else []
+        items = [_clip(f"{x.get('title') or x.get('id')} · {', '.join(p.get('type', '?') for p in x.get('parts') or [] if isinstance(p, dict))}", 70)
+                 for x in v[:6] if isinstance(x, dict)]
+        return f"{len(v)} screen{'s' if len(v) != 1 else ''}", items
+    return "", []
+
+
+PLAN_SECTIONS = ("data", "rules", "schedules", "screens")
+
+
 def describe_call(name, args):
     """Short, bounded, human-readable view of a tool call for the Control Center."""
     args = args or {}
+    if name in ("ask_rules_agent", "ask_schedules_agent", "ask_screens_agent", "ask_code_agent", "ask_program_agent"):
+        return {"summary": _clip(args.get("brief"), 160), "to": name.split("_")[1]}
+    if name == "use_form_team":
+        return {"summary": _clip(args.get("brief"), 160), "to": "builder"}
+    if name in ("find_parts", "find_custom_parts"):
+        return {"summary": f"look for “{_clip(args.get('need'), 80)}”"}
+    if name == "start_from_part":
+        return {"summary": f"start from stored app #{args.get('part_id')}: {_clip(args.get('reason'), 120)}"}
+    for sec in PLAN_SECTIONS:
+        if name in (f"check_{sec}", f"submit_{sec}") and sec in args:
+            line, items = _section_view(sec, args.get(sec))
+            return {"summary": f"{'check' if name.startswith('check') else 'deliver'} {line}", "section": sec, "items": items}
+    if name in ("test_part", "submit_part"):
+        return {"summary": f"{'test' if name == 'test_part' else 'deliver'} a custom part ({len(args.get('code') or '')} characters)"}
+    if name == "save_app" and "spec" not in args and not args.get("use_team_draft"):
+        return {"summary": f"save “{_clip(args.get('title'), 50)}”" + (" (the person agreed)" if args.get("confirm_data_changes") else ""),
+                "title": _clip(args.get("title"), 80), "blueprint": True,
+                "share": [_clip(s.get("name") or "everyone", 30) for s in (args.get("share_suggestions") or [])[:6] if isinstance(s, dict)]}
     if name in ("ask_data_agent", "ask_design_agent", "ask_access_agent", "ask_site_agent"):
         return {"summary": _clip(args.get("brief"), 160), "to": name.split("_")[1]}
     if name in ("check_site", "submit_site"):
@@ -155,8 +202,51 @@ def describe_call(name, args):
 
 def describe_result(name, out, is_error):
     if is_error:
+        if isinstance(out, dict) and isinstance(out.get("problems_by_agent"), dict):
+            by = {k: [_clip(p, 120) for p in (v or [])[:4]] for k, v in out["problems_by_agent"].items()}
+            return {"ok": False, "summary": _clip(out.get("error"), 160), "by_agent": by,
+                    "tester": "Tester" in str(out.get("error") or ""),
+                    "problems": [f"{k}: {p}" for k, v in by.items() for p in v][:8]}
         return {"ok": False, "summary": _clip(out.get("error") if isinstance(out, dict) else out, 160),
                 "problems": [_clip(p, 120) for p in (out.get("problems") or [])[:8]] if isinstance(out, dict) else []}
+    if isinstance(out, dict) and out.get("section") in PLAN_SECTIONS and name.startswith("ask_"):
+        line, items = _section_view(out["section"], out.get("summary") if out["section"] != "data" else
+                                    {"collections": {k: {"sharing": v.get("sharing"), "fields": v.get("fields")} for k, v in (out.get("summary") or {}).items()}})
+        if out["section"] == "rules" and isinstance(out.get("summary"), dict):
+            line = ", ".join(f"{k}: {v if isinstance(v, int) else len(v)}" for k, v in out["summary"].items()) or "no rules needed"
+        if out["section"] == "schedules":
+            line = f"{out.get('summary')} schedule(s)"
+        if out["section"] == "screens":
+            items = [_clip(f"{x.get('id')} · for {', '.join(x['for']) if isinstance(x.get('for'), list) else x.get('for') or 'everyone'} · {', '.join(x.get('parts') or [])}", 70)
+                     for x in (out.get("summary") or [])[:6]]
+            line = f"{len(out.get('summary') or [])} screen(s)"
+        return {"ok": True, "summary": line, "section": out["section"], "items": items, "reason": _clip(out.get("reason"), 200)}
+    if name == "ask_code_agent" and isinstance(out, dict) and out.get("part"):
+        return {"ok": True, "summary": f"custom part “{_clip(out['part'].get('title'), 50)}” passed the browser test"}
+    if name.startswith("check_") and name[6:] in PLAN_SECTIONS or name == "test_part":
+        p = out.get("problems") or []
+        return {"ok": not p, "summary": "valid" if not p else f"{len(p)} problems", "problems": [_clip(x, 120) for x in p[:6]]}
+    if name in ("submit_data", "submit_rules", "submit_schedules", "submit_screens", "submit_part"):
+        return {"ok": True, "summary": "handed back to the Planner" if name != "submit_part" else "handed back to the Screens agent"}
+    if name == "use_form_team":
+        return {"ok": True, "summary": _clip(out.get("reply"), 160)}
+    if name in ("find_parts", "find_custom_parts"):
+        found = out.get("parts") or []
+        return {"ok": True, "summary": f"{len(found)} stored part{'s' if len(found) != 1 else ''}" + (f": {found[0]['title']}" if found else ""),
+                "items": [_clip(p["title"], 50) for p in found]}
+    if name == "start_from_part" and isinstance(out, dict) and out.get("started_from"):
+        cols = out.get("collections") or {}
+        return {"ok": True, "summary": f"started from “{_clip(out['started_from'], 60)}”", "title": _clip(out["started_from"], 80),
+                "sections": {"data": [f"{n} · {c['sharing']} · {len(c['fields'])} fields" for n, c in cols.items()][:6],
+                             "rules": [f"{k}: {v}" for k, v in (out.get("rules") or {}).items()],
+                             "schedules": [f"{out.get('schedules', 0)} schedule(s)"], "screens": [_clip(s, 50) for s in out.get("screens") or []][:6]}}
+    if name == "save_app" and isinstance(out, dict) and out.get("needs_confirmation"):
+        return {"ok": True, "summary": "waiting for the person's OK", "needs_confirmation": True,
+                "items": [_clip(f"{c.get('change')} · {c.get('records')} record(s)", 80) for c in (out.get("changes") or [])[:6] if isinstance(c, dict)]}
+    if name == "save_app" and isinstance(out, dict) and out.get("version"):
+        return {"ok": True, "summary": f"saved as {out.get('link')} · version {out.get('version')} · {out.get('tested')}", "link": out.get("link"),
+                "app_id": out.get("app_id"), "version": out.get("version"), "tested": out.get("tested"),
+                "screens": [_clip(f"{x.get('title')} · {x.get('for')}", 60) for x in (out.get("screens") or [])[:6]]}
     if name == "ask_data_agent":
         f = out.get("fields", [])
         return {"ok": True, "summary": f"{len(f)} fields" + (f" · due {out.get('closes_at')}" if out.get("closes_at") else ""),
@@ -208,7 +298,7 @@ def describe_result(name, out, is_error):
         return {"ok": True, "summary": f"{out.get('missing_count')} not submitted",
                 "items": [m["name"] for m in out.get("missing", [])[:10]]}
     if name == "get_current_app":
-        return {"ok": True, "summary": "current app loaded" if out.get("spec") else "no app yet"}
+        return {"ok": True, "summary": "current app loaded" if out.get("spec") or out.get("blueprint") or out.get("kind") else "no app yet"}
     if name == "read_submission":
         files = [v for v in (out.get("answers") or {}).values() if isinstance(v, dict) and "file" in v]
         words = sum(f.get("words") or 0 for f in files)
@@ -227,14 +317,20 @@ def describe_result(name, out, is_error):
 
 # --------------------------------------------------------------------------- the tool loop
 
+MAX_TOKENS_FOR = {}       # system prompt -> a larger output limit (the Program agent writes whole apps)
+
+
 def _call_model(model, effort, system, tools, messages):
     if providers.is_groq(model):                 # an agent set to Groq (free tier) in the Control Center
         return providers.groq_call(model, system, tools, messages)
-    kwargs = dict(model=model, max_tokens=16000, system=system, tools=tools, messages=messages,
+    kwargs = dict(model=model, max_tokens=MAX_TOKENS_FOR.get(system, 16000), system=system, tools=tools, messages=messages,
                   thinking={"type": "adaptive"}, output_config={"effort": effort},
                   cache_control={"type": "ephemeral"})
     if model in FALLBACK_MODELS:
         kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    if kwargs["max_tokens"] > 16000:          # long replies (whole apps) must be streamed; the final message is the same
+        with client().beta.messages.stream(**kwargs) as stream:
+            return stream.get_final_message()
     return client().beta.messages.create(**kwargs)
 
 
@@ -326,6 +422,14 @@ def run_loop(system, tools, handlers, messages, user_text, run=None, model=None,
         if resp.stop_reason == "refusal":
             return "I can't help with that request."
         tool_uses = [b for b in resp.content if b.type == "tool_use"]
+        if resp.stop_reason == "max_tokens":
+            # The reply was cut off at the output limit: any tool call in it is incomplete. Say so and let the model
+            # send it again, shorter, instead of treating a cut-off reply as a finished one.
+            monitor.bump("llm_cut_off")
+            note = "Your reply was cut off at the output length limit before it was complete. Send it again, shorter."
+            messages.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": tu.id, "content": note, "is_error": True}
+                                                         for tu in tool_uses] or note})
+            continue
         if resp.stop_reason != "tool_use" or not tool_uses:
             return "\n".join(b.text for b in resp.content if b.type == "text").strip() or "Done."
 
@@ -476,6 +580,9 @@ _WORKSPACE = {
     "general": "a personal workspace: individuals make apps for friends, customers or the public, usually shared with "
                "anyone who has the link — respondents often have no account.",
 }[MODE]
+LOCALE = os.environ.get("APPSHARE_LOCALE", "en-IN")          # how numbers, money and dates are shown
+CURRENCY = os.environ.get("APPSHARE_CURRENCY", "INR")
+_WORKSPACE += f" Locale {LOCALE}; money is in {CURRENCY} unless the person names another currency."
 
 PLATFORM_FACTS = f"""This is {_WORKSPACE}
 The platform can build any of these from one spec: forms, surveys and feedback (optionally anonymous), polls
@@ -857,10 +964,20 @@ def write_site_extra(site, title, block_type, note, user_name, has_fields):
 # --------------------------------------------------------------------------- Builder (coordinator)
 
 BUILDER_SYSTEM = f"""You are the Builder, the lead agent of AppShare's build team. This is {_WORKSPACE}
-People describe a small app they need — any kind: feedback, surveys, polls, registrations, RSVPs, bookings,
-requests and approvals, tickets, claims, submissions, check-ins, sign-up sheets. You deliver it by coordinating
-three specialist agents and saving the result. You never write code: the platform renders the UI, creates storage
-and the unique link, and enforces deadlines, places, file types, statuses and access on its own.
+People describe a small app they need, for themselves, for a group or for many people. You deliver it by
+coordinating specialist agents and saving the result. You never write code yourself.
+
+CHOOSE THE SIMPLEST WAY THAT WORKS (it decides cost, speed and reliability):
+1. The form engine (Data, Design, Access agents): when the app is people filling something in and the owner
+   seeing the responses — questions, choices, files, deadlines, places/slots, approvals with statuses, quizzes,
+   anonymous answers, results after answering. No code; the platform renders and enforces everything.
+2. A program (Program agent, with the Access agent in parallel): when the need goes beyond filling in a form —
+   its own screens or logic, records that people keep adding to and see summed up or computed, things several
+   people view and edit together, something one person uses alone over time, or anything rule 1 can't express.
+   The Program agent writes the app's code; AppShare runs it sandboxed, stores its data and enforces who sees what.
+Decide from what the person needs to DO with the app, not from its name. Say which way you chose and why in the
+reason of save_app. Give the Program agent the whole need: who uses it (only the creator, a group, anyone with
+the link), who should see and change what, what must be calculated or shown, and the theme colour if any.
 
 Your team:
 - Data agent: designs what the app collects — fields, types, file rules, the deadline and submission rules.
@@ -882,8 +999,10 @@ ask_design_agent and ask_access_agent together in the same turn — they work in
 use_team_draft=true. If the Validator rejects the draft, fix it: pass the corrected parts in `spec` to save_app, or
 ask the relevant specialist again with the problem. If a specialist fails, do that part yourself in `spec`.
 
-For a small change to an existing app (deadline, one field, wording): call get_current_app, then save_app with
-the full updated spec yourself; don't involve the team.
+For a small change to an existing form-engine app (deadline, one field, wording): call get_current_app, then
+save_app with the full updated spec yourself; don't involve the team. For ANY change to a program (kind
+"program"), call ask_program_agent with the change: it receives the current code; then save_app with
+use_team_draft=true.
 
 Ask the user a short question only when something essential is missing and can't be sensibly defaulted, for
 example an assignment portal with no deadline at all. Sharing only happens when the user presses Share and
@@ -900,6 +1019,8 @@ BUILDER_TOOLS = [
     {"name": "ask_access_agent", "description": "Give the Access agent the brief; it returns who should get the app and with which role.",
      "input_schema": {"type": "object", "properties": {"brief": {"type": "string"}}, "required": ["brief"]}},
     {"name": "ask_site_agent", "description": "Only for a site or page: give the Site agent the brief; it returns pages of blocks and a theme.",
+     "input_schema": {"type": "object", "properties": {"brief": {"type": "string"}}, "required": ["brief"]}},
+    {"name": "ask_program_agent", "description": "Give the Program agent the full need; it writes, tests and returns the app's code and its data collections with sharing rules.",
      "input_schema": {"type": "object", "properties": {"brief": {"type": "string"}}, "required": ["brief"]}},
     {"name": "get_current_app", "description": "The spec, status and current shares of the app this conversation is editing, if any.",
      "input_schema": {"type": "object", "properties": {}}},
@@ -943,6 +1064,10 @@ def _assemble(team, override):
         spec["kind"] = "quiz"
     if team.get("site"):                       # the Site agent's layout makes this a site
         spec.update(kind="site", site=team["site"], title=design.get("title") or _site_title(team["site"]))
+    if team.get("program"):                    # the Program agent's code makes this a program
+        p = team["program"]
+        spec = {"title": p["title"], "description": p.get("description"), "kind": "program",
+                "program": {"html": p["html"], "version": p.get("version", 1)}, "data": p["data"]}
     spec = {k: v for k, v in spec.items() if v not in (None, "")}
     spec.update({k: v for k, v in (override or {}).items() if v not in (None, "", [])})
     return spec
@@ -972,12 +1097,16 @@ def builder_handlers(conn, user, session):
         if not session["app_id"]:
             return {"app": None, "note": "No app yet in this conversation."}
         app = conn.execute("SELECT * FROM apps WHERE id = ?", (session["app_id"],)).fetchone()
-        return {"status": app["status"], "link_access": app["link_access"], "spec": json.loads(app["spec"]),
+        spec = json.loads(app["spec"])
+        if spec.get("kind") == "program":       # the code goes to the Program agent, not into the Builder's context
+            spec["program"] = {"version": spec["program"].get("version", 1), "size": len(spec["program"].get("html", "")),
+                               "note": "the code is not shown here; ask_program_agent receives it"}
+        return {"status": app["status"], "link_access": app["link_access"], "spec": spec,
                 "shares": [{k: v for k, v in s.items() if k != "detail"} for s in access.list_shares(conn, app["id"])]}
 
     def save_app(spec=None, share_suggestions=None, use_team_draft=False, reason=""):
         if use_team_draft:
-            if not team.get("fields") and not team.get("site") and not (spec or {}).get("fields"):
+            if not team.get("fields") and not team.get("site") and not team.get("program") and not (spec or {}).get("fields"):
                 return {"error": "There is no team draft yet. Ask the specialists first, or send a complete spec."}
             spec = _assemble(team, spec)
             if share_suggestions is None:
@@ -1038,6 +1167,9 @@ def builder_handlers(conn, user, session):
             trace.set_params(app_id, clean)
             session["app_id"] = app_id
             conn.execute("UPDATE agent_sessions SET app_id = ? WHERE id = ?", (app_id, session["id"]))
+        if clean.get("kind") == "program":          # apps with their own code keep a version history, like blueprint apps
+            from . import blueprint
+            blueprint.save_version(conn, app_id, dumps(clean), user["id"], _clip(reason, 300) if isinstance(reason, str) else "")
         session["saved"] = True
         conn.commit()      # release the write lock now: the Builder may keep talking to Claude for a while
         result = {"saved": True, "app_id": app_id, "status": status, "link": f"/a/{slug}", "window": window_state(clean),
@@ -1046,7 +1178,24 @@ def builder_handlers(conn, user, session):
             result["unresolved_share_names"] = unresolved
         return result
 
+    def program_with_current(team_, brief, parent_, user_name):
+        from .program_agent import run_program_agent
+        if session["app_id"]:
+            c2 = connect()                      # this runs on a worker thread: its own connection
+            try:
+                cur = json.loads(c2.execute("SELECT spec FROM apps WHERE id = ?", (session["app_id"],)).fetchone()[0])
+            finally:
+                c2.close()
+            if cur.get("kind") == "program":
+                brief = (f"{brief}\n\nCURRENT APP (version {cur['program'].get('version', 1)}): data collections "
+                         f"{json.dumps(cur.get('data'))}\nCURRENT CODE:\n{cur['program']['html']}")
+                out = run_program_agent(team_, brief, parent_, user_name)
+                team_["program"]["version"] = cur["program"].get("version", 1) + 1
+                return out
+        return run_program_agent(team_, brief, parent_, user_name)
+
     return {"ask_data_agent": _ask(run_data_agent, "Data"), "ask_design_agent": _ask(run_design_agent, "Design"),
+            "ask_program_agent": _ask(program_with_current, "Program"),
             "ask_access_agent": _ask(run_access_agent, "Access"), "ask_site_agent": _ask(run_site_agent, "Site"),
             "get_current_app": get_current_app, "save_app": save_app}
 
@@ -1380,6 +1529,17 @@ def load_session(conn, session_id, user_id, kind, app_id=None):
 def store_session(conn, session):
     conn.execute("UPDATE agent_sessions SET messages = ? WHERE id = ?", (dumps(session["messages"]), session["id"]))
     conn.commit()
+
+
+BUILD_LEAD = os.environ.get("APPSHARE_BUILD_LEAD", "planner")      # planner (blueprint apps) | builder (form team only)
+
+
+def run_build(conn, user, session, text):
+    """Build or change an app from a person's words: the Planner leads (it hands form-only needs to the form team)."""
+    if BUILD_LEAD == "planner":
+        from .planner import run_planner
+        return run_planner(conn, user, session, text)
+    return run_builder(conn, user, session, text)
 
 
 def run_builder(conn, user, session, text):

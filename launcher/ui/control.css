@@ -411,6 +411,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .84rem; }
 .line.build { grid-template-columns: repeat(7, minmax(0, 1fr));
   grid-template-areas: "req brief data design assemble valid app" "req brief access access assemble valid app"; }
 .line.build #st-access { justify-self: start; width: calc(50% - 27px); }   /* its own lane, parallel to Data → Design */
+.line.plan { grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-areas: "req planner data rules screens checks app" "req planner data schedules code checks app"; }
+.char-svg.planner { filter: hue-rotate(205deg) saturate(.85); }
+.char-svg.rules { filter: hue-rotate(95deg); }
+.char-svg.schedules { filter: hue-rotate(150deg); }
+.char-svg.screens { filter: hue-rotate(-55deg); }
+.char-svg.code, .char-svg.program { filter: hue-rotate(170deg) saturate(.8); }
+.from.rules, .from.schedules, .from.screens, .from.code { background: #2c2a26; color: #d8d5ca; }
 .line.single { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-areas: none; }
 .edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; overflow: visible; }
 /* conveyor: a dark track with a belt line on top; the belt shows the state */

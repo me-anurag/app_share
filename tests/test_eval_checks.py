@@ -23,7 +23,7 @@ def names(shares):
 
 
 for c in BUILD:
-    spec, problems = validate_spec(copy.deepcopy(c["reference"]["spec"]))
+    spec, problems = validate_spec(copy.deepcopy(c["reference"]["spec"]), require_future_deadline=False)   # structure, not today's date
     expect(not problems, f"{c['id']}: reference answer passes the Validator {problems or ''}")
     res = check_build(c, spec, names(c["reference"]["shares"]), "Built it. Check the preview and press Share.")
     bad = [r for r in res if not r["passed"]]

@@ -59,7 +59,7 @@ def score(task, spec, reply):
 
 
 def run_task(task, out_dir):
-    os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-play-eval-"), APPSHARE_MODE=task["workspace"], APPSHARE_AI_MODE="claude")
+    os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-play-eval-"), APPSHARE_MODE=task["workspace"], APPSHARE_AI_MODE="claude")
     from fastapi.testclient import TestClient
 
     from backend import agents, main as server, trace

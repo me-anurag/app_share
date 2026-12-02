@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-play-"), APPSHARE_MODE="university", ANTHROPIC_API_KEY="")
+os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-play-"), APPSHARE_MODE="university", ANTHROPIC_API_KEY="")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from backend import main  # noqa: E402

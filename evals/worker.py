@@ -5,6 +5,7 @@ Modes: live (real API, recorded), replay (recorded replies, no API), fake (harne
 """
 import json
 import os
+os.environ.setdefault("APPSHARE_BUILD_LEAD", "builder")   # these measure/test the form team
 import sys
 import time
 

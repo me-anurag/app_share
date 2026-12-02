@@ -88,7 +88,7 @@ def _key():
 
 def run(job, mode, out_dir, fake_spec=None, cassette=None):
     ws = job.get("workspace") if job.get("workspace") in OWNERS else "university"
-    os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-examiner-"), APPSHARE_MODE=ws, APPSHARE_AI_MODE="claude")
+    os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-examiner-"), APPSHARE_MODE=ws, APPSHARE_AI_MODE="claude")
     if mode != "live":
         os.environ["ANTHROPIC_API_KEY"] = os.environ.get("ANTHROPIC_API_KEY") or "offline-examiner-not-a-key"
     from fastapi.testclient import TestClient

@@ -12,7 +12,7 @@ import re
 import sys
 import tempfile
 
-os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-min-"), APPSHARE_MODE="university",
+os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-min-"), APPSHARE_MODE="university",
                   ANTHROPIC_API_KEY="offline-test-not-a-key")
 from fastapi.testclient import TestClient  # noqa: E402
 

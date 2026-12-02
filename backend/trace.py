@@ -47,7 +47,8 @@ PRICE_NOTE = "calculated from measured tokens x published per-token prices (not 
 # Agents whose model output may quote people's answers or files: their thinking text is not stored.
 SENSITIVE_AGENTS = {"review", "insights", "reminder"}
 # Tools that run the Validator: each call also becomes a "validator" step with its verdict.
-VALIDATOR_TOOLS = {"check_fields", "submit_fields", "save_app"}
+VALIDATOR_TOOLS = {"check_fields", "submit_fields", "save_app", "check_data", "submit_data", "check_rules", "submit_rules",
+                   "check_schedules", "submit_schedules", "check_screens", "submit_screens"}
 
 _lock = threading.RLock()
 _conn = None
@@ -174,6 +175,21 @@ def redact_result(tool, out):
 def app_params(spec):
     """Measured parameters of an app spec: what it collects and which rules it enforces."""
     spec = spec or {}
+    if spec.get("kind") == "app":                    # a blueprint app: its collections, fields, rules and screens
+        bp = spec.get("blueprint") or {}
+        fields = [f for c in (bp.get("data") or {}).values() for f in (c.get("fields") or {}).values()]
+        by_type = {}
+        for f in fields:
+            by_type[f["type"]] = by_type.get(f["type"], 0) + 1
+        r = bp.get("rules") or {}
+        rules = {"collections": len(bp.get("data") or {}), "checks": len(r.get("checks") or []), "limits": len(r.get("limits") or []),
+                 "states": len(r.get("states") or []), "computed": len(r.get("computed") or {}), "schedules": len(bp.get("schedules") or []),
+                 "screens": len(bp.get("screens") or []),
+                 "custom_parts": sum(1 for s in bp.get("screens") or [] for x in s.get("parts") or [] if x.get("type") == "custom")}
+        return {"fields": len(fields), "required": sum(1 for f in fields if f.get("required")), "by_type": by_type,
+                "choice_options": sum(len(f.get("options") or []) for f in fields), "file_fields": 0, "rules": rules,
+                "active_rules": rules["checks"] + rules["limits"] + rules["states"] + rules["computed"] + rules["schedules"],
+                "title": spec.get("title"), "look": f"{rules['collections']} collections · {rules['screens']} screens"}
     fields =[f for f in (spec or {}).get("fields") or [] if isinstance(f, dict)]
     inputs = [f for f in fields if f.get("type") != "info"]
     by_type = {}
@@ -370,7 +386,9 @@ def tool_step(run_id, loop_step, tool, args, out, is_error, started, ms):
                (run_id, jid, seq, loop_step, tool, started, ms, 0 if is_error else 1, json.dumps(detail, ensure_ascii=False)))
     if tool in VALIDATOR_TOOLS:
         problems = (out or {}).get("problems") if isinstance(out, dict) else None
-        if tool == "check_fields":
+        if isinstance(out, dict) and out.get("problems_by_agent"):          # the Planner's save: problems addressed to agents
+            problems = [f"{who}: {p}" for who, ps in out["problems_by_agent"].items() for p in ps]
+        if tool.startswith("check_"):
             passed = not problems
         else:
             passed = not is_error

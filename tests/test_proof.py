@@ -6,6 +6,7 @@ passes when the app matches and FAILS when it doesn't.
 """
 import json
 import os
+os.environ.setdefault("APPSHARE_BUILD_LEAD", "builder")   # these measure/test the form team
 import subprocess
 import sys
 import tempfile

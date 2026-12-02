@@ -57,6 +57,11 @@ class FakeClaude:
         }
         from backend import assistant
         self._systems[assistant.SYSTEM] = "assistant"
+        from backend import program_agent
+        self._systems[program_agent.SYSTEM] = "program"
+        from backend import planner
+        self._systems.update({planner.PLANNER_SYSTEM: "planner", planner.DATA_SYSTEM: "bp_data", planner.RULES_SYSTEM: "rules",
+                              planner.SCHEDULES_SYSTEM: "schedules", planner.SCREENS_SYSTEM: "screens", planner.CODE_SYSTEM: "code"})
 
     def agent_of(self, system):
         if system in self._systems:
@@ -81,11 +86,13 @@ class FakeClaude:
         step = script[min(turn, len(script) - 1)]
         if isinstance(step, tuple) and step[0] == "text":
             step = [step]
-        blocks = []
+        blocks, cut = [], False
         for item in step:
-            if item[0] == "text":
+            if item[0] == "cutoff":          # simulate a reply cut off at the output limit
+                cut = True
+            elif item[0] == "text":
                 blocks.append(Block("text", text=item[1]))
             else:
                 blocks.append(Block("tool_use", id=f"toolu_{next(_ids)}", name=item[1], input=item[2]))
-        stop = "tool_use" if any(b.type == "tool_use" for b in blocks) else "end_turn"
+        stop = "max_tokens" if cut else "tool_use" if any(b.type == "tool_use" for b in blocks) else "end_turn"
         return Response(blocks, stop, Usage(*self.usage), "fake-claude")

@@ -14,7 +14,7 @@ import tempfile
 import time
 
 TMP = tempfile.mkdtemp(prefix="appshare-trace-")
-os.environ.update(APPSHARE_DATA=TMP, APPSHARE_MODE="university", ANTHROPIC_API_KEY="offline-test-not-a-key",
+os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=TMP, APPSHARE_MODE="university", ANTHROPIC_API_KEY="offline-test-not-a-key",
                   APPSHARE_MODEL="claude-opus-5-5", APPSHARE_SPECIALIST_MODEL="claude-haiku-5-5")
 
 from fastapi.testclient import TestClient  # noqa: E402

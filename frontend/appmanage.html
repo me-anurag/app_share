@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efede8">
+  <title>Manage · AppShare</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .am-wrap { max-width: 760px; margin: 0 auto; padding: 12px 14px 90px; }
+    .am-head h1 { margin: 6px 0 4px; font-size: 1.45rem; }
+    .am-meta { color: var(--ink-3); font-size: .88rem; }
+    .am-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .am-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin: 8px 0 14px; overflow-x: auto; }
+    .am-tabs button { border: none; background: none; font: inherit; font-weight: 600; padding: 10px 12px; color: var(--ink-3); border-bottom: 2px solid transparent; white-space: nowrap; }
+    .am-tabs button.on { color: var(--ink); border-bottom-color: var(--accent, #c4471a); }
+    .am-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 12px; }
+    .am-card h3 { margin: 0 0 8px; font-size: 1rem; }
+    .am-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .am-grid div { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+    .am-grid small { display: block; color: var(--ink-3); font-size: .8rem; }
+    .am-grid b { font-size: 1.3rem; }
+    .am-tbl { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    .am-tbl th, .am-tbl td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .am-scroll { overflow-x: auto; }
+    .am-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .am-row:first-child { border-top: none; }
+    .am-pill { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--bg); }
+    .am-ask textarea { width: 100%; box-sizing: border-box; min-height: 80px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+    .am-reply { white-space: pre-wrap; margin-top: 10px; }
+    .muted { color: var(--ink-3); }
+  </style>
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="am-wrap" id="root"><p class="muted">Loading…</p></main>
+  <script src="/static/common.js"></script>
+<script>
+"use strict";
+// The owner's page of an app built from a blueprint, or of an app that runs its own code:
+// overview (tested as its people / in a browser), its data, changes (ask in words + versions), schedules.
+(async () => {
+  const appId = +location.pathname.split("/").pop();
+  const root = document.getElementById("root");
+  let A, tab = new URLSearchParams(location.search).get("tab") || "overview", session = null;
+  await loadMe();
+  await renderTopbar({ back: "/" });
+  const RULE_TEXT = { solo: "Only you (and editors)", collect: "Each person sees their own; you see all", shared: "Everyone sees and adds", announce: "Everyone reads; you write" };
+  const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+  async function load() {
+    A = await api(`/api/apps/${appId}`);
+    const m = prog() ? { people: [] } : await api(`/api/app/${A.slug}`).catch(() => ({ people: [] }));
+    A.people = Object.fromEntries((m.people || []).map(p => [p.id, p.name]));
+    document.documentElement.style.setProperty("--accent", A.theme_color || "#c4471a");
+    render();
+  }
+  const bp = () => A.spec.blueprint;
+  const prog = () => A.spec.kind === "program";
+  // the collections and their sharing rules, the same for both kinds of app
+  const colsOf = () => prog() ? Object.entries(A.spec.data || {}).map(([c, d]) => [c, { sharing: d.rule, about: d.about, fields: null }])
+    : Object.entries(bp().data);
+  const dataUrl = c => prog() ? `/api/run/${A.slug}/data/${c}` : `/api/app/${A.slug}/data/${c}`;
+  const who = () => A.link_access === "public" ? "Anyone with the link" : A.link_access === "org" ? "Everyone at " + ME.org
+    : A.shares.length ? A.shares.map(x => x.name).slice(0, 2).join(", ") + (A.shares.length > 2 ? ` +${A.shares.length - 2}` : "") : "Not shared yet";
+
+  function render() {
+    root.innerHTML = `<div class="am-head"><span class="am-pill">${esc(A.status === "draft" ? "Draft" : A.status === "closed" ? "Closed" : "Live")}</span>
+        <h1>${esc(A.title)}</h1><div class="am-meta">${esc(who())}</div></div>
+      <div class="am-acts">
+        <a class="btn primary" href="/a/${esc(A.slug)}">Open</a>
+        ${A.can_edit ? `<button class="btn" id="share">Share</button>
+          <button class="btn" id="status">${A.status === "closed" ? "Reopen" : A.status === "draft" ? "" : "Close"}</button>` : ""}
+      </div>
+      <nav class="am-tabs">${[["overview", "Overview"], ["data", "Data"], ["changes", "Changes"], ...(prog() ? [] : [["schedules", "Schedules"]])]
+        .map(([k, l]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</nav>
+      <div id="pane"><p class="muted">Loading…</p></div>`;
+    const st = document.getElementById("status");
+    if (st && !st.textContent.trim()) st.remove();
+    root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; history.replaceState(null, "", `?tab=${tab}`); render(); });
+    const sh = document.getElementById("share");
+    if (sh) sh.onclick = () => openShare(A, res => { sharedSheet(A, res); load(); });
+    if (st) st.onclick = async () => { await api(`/api/apps/${appId}/status`, { json: { status: A.status === "closed" ? "published" : "closed" } }); toast("Saved"); load(); };
+    ({ overview, data: dataTab, changes, schedules })[tab]?.();
+  }
+  const pane = () => document.getElementById("pane");
+
+  async function overview() {
+    const [comp, counts, tests] = await Promise.all([prog() ? {} : api(`/api/app/${A.slug}/computed`).catch(() => ({})), counts_(),
+      A.can_edit ? api(`/api/apps/${appId}/tests`).catch(() => ({})) : Promise.resolve({})]);
+    const T = tests.report;
+    const cols = colsOf();
+    const values = Object.entries(comp);
+    pane().innerHTML = `${A.can_edit ? `<div class="am-card"><div class="am-row" style="border:none;padding:0"><div><h3 style="margin:0">${prog() ? "Tested in a browser" : "Tested as its people"}</h3>
+        <div class="muted" style="font-size:.85rem">${T ? `${T.passed ? "All" : T.checks - T.failed + " of"} ${T.checks} checks passed${T.version ? " · version " + T.version : ""} · ${esc(timeAgo(new Date(T.at * 1000).toISOString()))}` : "Not tested yet"}</div></div>
+        <button class="btn sm" id="retest">${T ? "Test again" : "Test now"}</button></div>
+        ${T ? `<details style="margin-top:8px"><summary class="muted" style="font-size:.85rem">What was checked</summary>${T.items.map(i =>
+          `<div style="font-size:.84rem;padding:3px 0">${i.passed ? "✓" : "✗"} ${esc(i.check)}${i.detail ? ` — <span class="muted">${esc(i.detail)}</span>` : ""}</div>`).join("")}</details>` : ""}</div>` : ""}
+      <div class="am-card"><h3>Data</h3>${cols.map(([c, d]) => `<div class="am-row"><div><b>${esc(c.replace(/_/g, " "))}</b>
+        <div class="muted" style="font-size:.82rem">${esc(RULE_TEXT[d.sharing])}${d.about ? " · " + esc(d.about) : ""}</div></div><span class="am-pill">${counts[c] ?? 0}</span></div>`).join("")}</div>
+      ${values.length ? `<div class="am-card"><h3>Calculated</h3><div class="am-grid">${values.map(([n, v]) => `<div><small>${esc(v.label)}</small>${
+        v.groups ? (Object.keys(v.groups).length ? Object.entries(v.groups).map(([k, x]) => `<div>${esc(k)}: <b style="font-size:1rem">${esc(fmt(n, x))}</b></div>`).join("") : `<span class="muted">Nothing yet</span>`)
+        : `<b>${esc(fmt(n, v.value))}</b>`}</div>`).join("")}</div></div>` : ""}
+      ${prog() ? `<div class="am-card"><h3>Its own code</h3><div class="am-row" style="border:none"><span>Version ${esc(A.spec.program.version || 1)} · ${esc(Math.round((A.spec.program.html || "").length / 100) / 10)}k characters</span>
+          <span class="muted" style="font-size:.82rem">runs sealed off: no network, only its own data</span></div></div>`
+        : `<div class="am-card"><h3>Screens</h3>${bp().screens.map(s => `<div class="am-row"><span>${esc(s.title)}</span><span class="muted" style="font-size:.82rem">for ${esc(s.for.join(", "))}</span></div>`).join("")}</div>`}`;
+  }
+  document.addEventListener("click", async e => {
+    if (e.target.id !== "retest") return;
+    e.target.disabled = true; e.target.textContent = "Testing…";
+    try { await api(`/api/apps/${appId}/tests`, { method: "POST" }); toast("Tested"); } catch (err) { toast(err.message); }
+    if (tab === "overview") overview();
+  });
+  const fmt = (name, v) => {
+    if (v == null) return "—";
+    const def = bp().rules.computed[name];
+    const f = def && def.field && bp().data[def.collection].fields[def.field];
+    return f && f.type === "money" ? money.format(v) : new Intl.NumberFormat("en-IN").format(v);
+  };
+  async function counts_() {
+    const out = {};
+    await Promise.all(colsOf().map(async ([c]) => { try { out[c] = (await api(dataUrl(c))).records.length; } catch { out[c] = "—"; } }));
+    return out;
+  }
+
+  async function dataTab() {
+    const cols = colsOf();
+    const all = {};
+    await Promise.all(cols.map(async ([c]) => { try { all[c] = (await api(dataUrl(c))).records; } catch { all[c] = []; } }));
+    // an app with its own code has no declared fields: the columns are the keys its records use
+    const fieldsOf = (c, d) => d.fields ? Object.entries(d.fields)
+      : [...new Set((all[c] || []).flatMap(r => Object.keys(r.data || {})))].slice(0, 12).map(k => [k, { label: k.replace(/_/g, " "), type: "any" }]);
+    pane().innerHTML = cols.map(([c, d]) => {
+      const fs = fieldsOf(c, d), rs = all[c];
+      return `<div class="am-card"><div class="am-row" style="border:none;padding:0 0 8px"><h3 style="margin:0">${esc(c.replace(/_/g, " "))} · ${rs.length}</h3>
+        ${rs.length ? `<button class="btn sm" data-csv="${esc(c)}">Download CSV</button>` : ""}</div>
+        ${rs.length ? `<div class="am-scroll"><table class="am-tbl"><thead><tr>${fs.map(([, f]) => `<th>${esc(f.label)}</th>`).join("")}<th>Added by</th><th>When</th></tr></thead>
+        <tbody>${rs.slice().reverse().map(r => `<tr>${fs.map(([k, f]) => `<td>${esc(cell(f, r.data[k]))}</td>`).join("")}<td>${esc(r.by || "")}</td><td>${esc(timeAgo(new Date(r.created * 1000).toISOString()))}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">Nothing yet.</p>`}</div>`;
+    }).join("");
+    pane().querySelectorAll("[data-csv]").forEach(b => b.onclick = () => {
+      const c = b.dataset.csv, fs = fieldsOf(c, Object.fromEntries(cols)[c]);
+      const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [[...fs.map(([, f]) => f.label), "Added by", "Added at"].map(q).join(",")]
+        .concat(all[c].map(r => [...fs.map(([k, f]) => cell(f, r.data[k])), r.by || "", new Date(r.created * 1000).toISOString()].map(q).join(",")));
+      const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${A.title} - ${c}.csv`; a.click();
+    });
+  }
+  const cell = (f, v) => v == null ? "" : Array.isArray(v) ? v.map(x => typeof x === "object" ? JSON.stringify(x) : x).join(", ")
+    : typeof v === "object" ? JSON.stringify(v) : f.type === "yes_no" ? (v ? "Yes" : "No")
+    : f.type === "money" ? money.format(v) : f.type === "person" ? ((A.people || {})[v] || v) : String(v);
+
+  async function changes() {
+    const { versions } = await api(`/api/apps/${appId}/versions`).catch(() => ({ versions: [] }));
+    pane().innerHTML = `${A.can_edit ? `<div class="am-card am-ask"><h3>Ask for a change</h3>
+        <textarea id="ask" placeholder="e.g. Add a due date to each task and show this week's tasks first"></textarea>
+        <div class="am-acts"><button class="btn primary" id="go">Make the change</button></div><div class="am-reply muted" id="reply"></div></div>` : ""}
+      <div class="am-card"><h3>Versions</h3>${versions.length ? versions.map((v, i) => `<div class="am-row"><div><b>Version ${v.version}</b>${i === 0 ? ` <span class="am-pill">current</span>` : ""}
+        <div class="muted" style="font-size:.82rem">${esc(v.note || "")} · ${esc(v.by || "")} · ${esc(timeAgo(v.created_at))}</div></div>
+        ${i > 0 && A.can_edit ? `<button class="btn sm" data-restore="${v.version}">Restore</button>` : ""}</div>`).join("") : `<p class="muted">No versions recorded yet.</p>`}</div>`;
+    const go = document.getElementById("go");
+    if (go) go.onclick = async () => {
+      const msg = document.getElementById("ask").value.trim(), out = document.getElementById("reply");
+      if (!msg) return;
+      go.disabled = true; out.textContent = "The agents are working on it…";
+      try {
+        const r = await api("/api/agent/build", { json: { message: msg, app_id: appId, session_id: session } });
+        session = r.session_id;
+        out.textContent = r.error || r.reply || "Done.";
+        if (r.app_changed) load();
+      } catch (e) { out.textContent = e.message; }
+      go.disabled = false;
+    };
+    pane().querySelectorAll("[data-restore]").forEach(b => b.onclick = async () => {
+      const v = +b.dataset.restore;
+      const send = async confirm => fetch(`/api/apps/${appId}/versions/${v}/restore`, { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm_data_changes: confirm }) });
+      let r = await send(false);
+      if (r.status === 409) {
+        const body = await r.json();
+        const lines = body.changes.map(c => `• ${c.change}${c.field ? " (" + c.field + ")" : ""}: affects ${c.records} saved record(s)`).join("\n");
+        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Restore anyway"; toast("Restoring would affect saved records:\n" + lines); return; }
+        r = await send(true);
+      }
+      if (r.ok) { toast("Restored"); load(); } else toast((await r.json()).detail || "Couldn't restore");
+    });
+  }
+
+  async function schedules() {
+    const { schedules: S } = await api(`/api/apps/${appId}/schedules`);
+    const whenText = w => w.every ? `Every ${w.every}${w.day ? " on " + w.day : ""} at ${w.at}` : `When a record is ${w.on} in ${w.collection.replace(/_/g, " ")}`;
+    pane().innerHTML = `<div class="am-card"><h3>What happens on its own</h3>${S.length ? S.map(s => `<div class="am-row"><div><b>${esc(whenText(s.when))}</b>
+      <div class="muted" style="font-size:.85rem">Tell ${esc(s.do.who.replace(/_/g, " "))}: “${esc(s.do.message)}”</div></div>
+      <span class="muted" style="font-size:.8rem">${s.last_run ? "last " + esc(timeAgo(new Date(s.last_run * 1000).toISOString())) : s.when.every ? "not run yet" : ""}</span></div>`).join("")
+      : `<p class="muted">Nothing runs on its own. Ask for a change to add a reminder or a notice.</p>`}
+      <p class="muted" style="font-size:.8rem">These run as plain code on the server — no AI, no cost.</p></div>`;
+  }
+
+  try { await load(); } catch (e) { root.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  Live.on(() => { if (!document.getElementById("ask") || !document.getElementById("ask").value) load(); });
+})();
+</script>
+</body>
+</html>

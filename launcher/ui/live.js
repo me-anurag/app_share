@@ -18,7 +18,7 @@ const Live = (() => {
     { id: "web", name: "WEB", desc: "pages · api :8000" },
     { id: "auth", name: "AUTH", desc: "sign-in · sessions" },
     { id: "engine", name: "ENGINE", desc: "access · deadlines · files" },
-    { id: "ai", name: "AI", desc: "builder · insights" },
+    { id: "ai", name: "AI", desc: "planner team · insights" },
   ];
 
   const P = (o, x, y, z = 0) => ({ x: o.x + (x - y) * CX, y: o.y + (x + y) * CY - z * S });
@@ -214,16 +214,17 @@ const Live = (() => {
     L.filesSub = txt(L.labels, a.x + 20, a.y + 19, "uploads", "callout-sub");
   }
 
+  const LEADS = { planner: "Planner + team", builder: "Builder + team", insights: "Insights", assistant: "Assistant" };
   function buildDesk() {
     const g = el("g", {}, svg);
-    // the whole team behind the desk: five specialists in the back row, Builder and Insights in front
-    const back = ["data", "design", "access", "review", "reminder"];
+    // the whole team behind the desk: the Planner's team and the helpers in the back row, the Planner and Insights in front
+    const back = ["data", "rules", "schedules", "screens", "code", "review", "reminder"];
     back.forEach((k, n) => {
-      const p = P(DESK, -.9 + n * .42, -1.25 + n * .02, .3);
+      const p = P(DESK, -.95 + n * .31, -1.25 + n * .02, .3);
       g.insertAdjacentHTML("beforeend", CHAR.svg(k, { crop: "head", x: p.x - 16, y: p.y - 70, w: 34, h: 30 }));
     });
     const b = P(DESK, -.4, -.6, .3), i = P(DESK, .5, -.9, .3);
-    g.insertAdjacentHTML("beforeend", CHAR.svg("builder", { x: b.x - 52, y: b.y - 84, w: 76, h: 100 }));
+    g.insertAdjacentHTML("beforeend", CHAR.svg("planner", { x: b.x - 52, y: b.y - 84, w: 76, h: 100 }));
     g.insertAdjacentHTML("beforeend", CHAR.svg("insights", { x: i.x - 30, y: i.y - 94, w: 66, h: 104 }));
     // desk
     [[-.75, -.38], [.75, -.38], [-.75, .38], [.75, .38]].forEach(([x, y]) => box(g, P(DESK, x, y), .08, .08, .72, ["#3b3934", "#2e2d29", "#24231f"]));
@@ -247,7 +248,7 @@ const Live = (() => {
     const a = P(DESK, .9, .5);
     el("path", { class: "leader", d: `M${a.x},${a.y} l22,22 h16` }, L.labels);
     txt(L.labels, a.x + 44, a.y + 26, "AGENTS", "callout");
-    L.agentsSub = txt(L.labels, a.x + 44, a.y + 41, "builder · insights", "callout-sub");
+    L.agentsSub = txt(L.labels, a.x + 44, a.y + 41, "planner team · insights", "callout-sub");
   }
 
   // -------------------------------------------------------------- routes
@@ -543,11 +544,11 @@ const Live = (() => {
       case "submission_rejected": return { i: "shield", c: ev.blocked_file ? st.critical : st.warning, h: `${ev.blocked_file ? "Blocked a file" : "Rejected a response"} from ${who(ev.user)} — ${E((ev.reasons || [])[0] || "")}` };
       case "access_denied": return { i: "block", c: st.serious, h: `${who(ev.user)} tried to open ${q(ev.app)} without access — blocked at the gate` };
       case "agent_start":
-        if (ev.parent || !["builder", "insights"].includes(ev.agent)) return null;     // specialists show up via their results
-        return { i: ev.agent === "builder" ? "pencil" : "lens", c: K.agent.color, h: `<b>${ev.agent === "builder" ? "Builder + team" : "Insights"}</b> working for ${who(ev.user)}: ${q(ev.message.length > 70 ? ev.message.slice(0, 69) + "…" : ev.message)}` };
+        if (ev.parent || !LEADS[ev.agent]) return null;     // team members show up via their results
+        return { i: ev.agent === "insights" ? "lens" : "pencil", c: K.agent.color, h: `<b>${LEADS[ev.agent]}</b> working for ${who(ev.user)}: ${q(ev.message.length > 70 ? ev.message.slice(0, 69) + "…" : ev.message)}` };
       case "agent_reply":
-        if (ev.parent || !["builder", "insights"].includes(ev.agent)) return null;
-        return { i: "check", c: st.good, h: `<b>${ev.agent === "builder" ? "Builder" : "Insights"}</b> answered in ${(ev.ms / 1000).toFixed(1)} s` };
+        if (ev.parent || !LEADS[ev.agent]) return null;
+        return { i: "check", c: st.good, h: `<b>${LEADS[ev.agent].replace(" + team", "")}</b> answered in ${(ev.ms / 1000).toFixed(1)} s` };
       case "review_done": return { i: "lens", c: ev.verdict === "ok" ? st.good : ev.verdict === "check" ? st.warning : st.critical,
         h: `<b>Review</b> read ${who(ev.user)}'s submission to ${q(ev.title)}: ${E(ev.summary)}` };
       case "reminders_sent": return { i: "bell", c: K.agent.color,
@@ -616,8 +617,10 @@ const Live = (() => {
       ${rpmSeries.length ? `<div class="label" style="margin-top:.9rem">Requests / min · 30 min</div>${sparkline(rpmSeries)}` : ""}`;
 
     const apps = (snap?.db?.apps || []).filter(a => a.status !== "draft").slice(0, 4);
-    document.getElementById("appsCard").innerHTML = `<div class="panel-head" style="margin-bottom:.6rem"><div><h2>Shared apps</h2><p class="sub">Responses received of people it's shared with.</p></div></div>
+    document.getElementById("appsCard").innerHTML = `<div class="panel-head" style="margin-bottom:.6rem"><div><h2>Shared apps</h2><p class="sub">Responses from the people it's shared with; records saved, for apps that keep data.</p></div></div>
       ${apps.length ? `<div class="mini-apps">${apps.map(a => {
+        if (a.records != null) return `<div class="mini-app"><div class="ma-top"><span class="ma-t">${CC.esc(a.title)}</span><span class="ma-n">${a.records} record${a.records === 1 ? "" : "s"}</span></div>
+          <div class="meter" role="img" aria-label="${a.records} records saved"><i style="width:${a.records ? 100 : 0}%"></i></div></div>`;
         const pct = a.audience ? Math.min(100, Math.round(a.responses / a.audience * 100)) : 0;
         return `<div class="mini-app"><div class="ma-top"><span class="ma-t">${CC.esc(a.title)}</span><span class="ma-n">${a.responses}${a.audience ? " / " + a.audience : ""}</span></div>
           <div class="meter ${pct >= 100 ? "done" : ""}" role="img" aria-label="${a.responses} of ${a.audience} responded"><i style="width:${a.audience ? pct : (a.responses ? 100 : 0)}%"></i></div></div>`;

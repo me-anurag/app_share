@@ -10,7 +10,7 @@ import os
 import sys
 import tempfile
 
-os.environ.update(APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-prov-"), APPSHARE_MODE="university",
+os.environ.update(APPSHARE_BUILD_LEAD="builder", APPSHARE_DATA=tempfile.mkdtemp(prefix="appshare-prov-"), APPSHARE_MODE="university",
                   APPSHARE_AI_MODE="groq", GROQ_API_KEY="gsk_offline_test_key", ANTHROPIC_API_KEY="")
 import httpx  # noqa: E402
 

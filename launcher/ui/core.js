@@ -585,7 +585,7 @@ const CC = {
   },
 
   // ------------------------------------------------------------------ AI provider (Claude / Groq free tier / mixed)
-  AGENT_NAMES: { builder: "Builder", data: "Data", design: "Design", access: "Access", insights: "Insights", review: "Review", reminder: "Reminder" },
+  AGENT_NAMES: { planner: "Planner", rules: "Rules", schedules: "Schedules", screens: "Screens", code: "Code", program: "Program", site: "Site", assistant: "Assistant", builder: "Builder", data: "Data", design: "Design", access: "Access", insights: "Insights", review: "Review", reminder: "Reminder" },
   renderAi(first = false) {
     const ai = this.status?.ai;
     if (!ai || !document.getElementById("cmAiMode")) return;

@@ -22,7 +22,7 @@ LIMITABLE = {"select", "radio"}
 MAX_FILE_MB = 25
 DEFAULT_FILE_MB = 10
 DATETIME_FMT = "%Y-%m-%dT%H:%M"
-KINDS = {"assignment", "survey", "feedback", "poll", "registration", "booking", "request", "rsvp", "quiz", "form", "sign-up", "site", "party"}
+KINDS = {"assignment", "survey", "feedback", "poll", "registration", "booking", "request", "rsvp", "quiz", "form", "sign-up", "site", "party", "program", "app"}
 
 # Looks: a library of crafted designs the engine renders. The Design agent only picks names from it
 # (a few tokens), never writes HTML or CSS — cheap, consistent and safe on everyone's phone.
@@ -146,7 +146,7 @@ def validate_spec(raw: dict, require_future_deadline: bool = True):
         errors.append("an anonymous app can't track request statuses (the owner couldn't tell anyone the outcome)")
 
     fields = raw.get("fields") or []
-    if not isinstance(fields, list) or (not fields and spec["kind"] not in ("site", "party")):   # a site may only show information
+    if not isinstance(fields, list) or (not fields and spec["kind"] not in ("site", "party", "program", "app")):   # a site may only show information
         errors.append("at least one field is required")
         fields = []
     seen = set()
@@ -233,6 +233,17 @@ def validate_spec(raw: dict, require_future_deadline: bool = True):
         from .site import validate_site
         spec["site"], site_errors = validate_site(raw.get("site"), spec["title"], bool([f for f in spec["fields"] if f["type"] != "info"]))
         errors.extend(site_errors)
+    if spec["kind"] == "app":                     # an app described by a blueprint (backend/blueprint.py), run by appruntime.py
+        from .blueprint import validate as validate_blueprint
+        spec["blueprint"], bp_errors = validate_blueprint(raw.get("blueprint"))
+        errors.extend(bp_errors)
+        if spec["blueprint"] and spec["blueprint"]["title"]:
+            spec["title"] = spec["blueprint"]["title"]
+            spec["description"] = spec["blueprint"]["description"]
+    if spec["kind"] == "program":                 # an app that runs its own code inside AppShare (backend/runtime.py)
+        from .runtime import validate_program
+        spec["program"], spec["data"], prog_errors = validate_program(raw)
+        errors.extend(prog_errors)
     return spec, errors
 
 

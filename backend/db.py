@@ -167,6 +167,18 @@ def init_db():
         play_init(conn)                       # quizzes, live games and party lights
         from .assistant import init as assistant_init
         assistant_init(conn)                  # the Assistant's automations
+        from .runtime import init as runtime_init
+        runtime_init(conn)                    # data of apps that run their own code
+        from .blueprint import init as blueprint_init
+        blueprint_init(conn)                  # versions of every app
+        from .appruntime import init as appruntime_init
+        appruntime_init(conn)                 # schedules of blueprint apps
+        from .tester import init as tester_init
+        tester_init(conn)                     # the Tester's reports
+        from .parts import init as parts_init
+        parts_init(conn)                      # the parts store: tested, shared apps as starting points
+        from .migrate import backfill_versions
+        backfill_versions(conn)               # apps from before versions existed get a version 1
         conn.execute("PRAGMA journal_mode = WAL")
         _migrate(conn)
         if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:

@@ -281,7 +281,7 @@ const Monitor = (() => {
   }
 
   // -------------------------------------------------------------- security
-  const SEC_TYPES = { submission_rejected: 1, access_denied: 1, login_failed: 1, review_done: 1 };
+  const SEC_TYPES = { submission_rejected: 1, access_denied: 1, login_failed: 1, review_done: 1, write_refused: 1 };
   function secItem(ev) {
     const E = CC.esc;
     if (ev.type === "review_done") {
@@ -293,13 +293,14 @@ const Monitor = (() => {
         ? { c: CC.STATUS.critical, i: "shield", t: `Blocked a file from <b>${E(ev.user)}</b> on “${E(ev.title)}”`, s: E((ev.reasons || []).join(" · ")) }
         : { c: CC.STATUS.warning, i: "alert", t: `Rejected a response from <b>${E(ev.user)}</b> on “${E(ev.title)}”`, s: E((ev.reasons || []).join(" · ")) };
     }
+    if (ev.type === "write_refused") return { c: CC.STATUS.warning, i: "alert", t: `An app's rules refused a change by <b>${E(ev.user)}</b> on “${E(ev.slug)}”`, s: E(ev.reason) };
     if (ev.type === "access_denied") return { c: CC.STATUS.serious, i: "block", t: `<b>${E(ev.user)}</b> tried to open “${E(ev.app)}”`, s: `needed ${E(ev.needed)}, had ${E(ev.had)}` };
     return { c: CC.STATUS.critical, i: "key", t: `Sign-in refused for <span class="mono">${E(ev.email)}</span>`, s: "not a member of the organization" };
   }
   function renderSecurity() {
     const c = CC.snapshot?.counters;
     const count = (n, l, col, i) => `<div class="sec-count"><div class="n">${n}</div><div class="l"><span style="color:${col}">${CC.icon(i)}</span>${l}</div></div>`;
-    $("secCounts").innerHTML = count(c?.rejected_uploads || 0, "Files blocked", CC.STATUS.critical, "shield") + count(c?.denied || 0, "Access denied", CC.STATUS.serious, "block") + count(c?.failed_logins || 0, "Sign-ins refused", CC.STATUS.critical, "key");
+    $("secCounts").innerHTML = count(c?.rejected_uploads || 0, "Files blocked", CC.STATUS.critical, "shield") + count(c?.denied || 0, "Access denied", CC.STATUS.serious, "block") + count(c?.failed_logins || 0, "Sign-ins refused", CC.STATUS.critical, "key") + count(c?.writes_refused || 0, "Refused by app rules", CC.STATUS.warning, "alert");
     $("secList").innerHTML = security.length ? security.slice(0, 30).map(ev => {
       const it = secItem(ev);
       return `<div class="sec-item"><span class="si-i" style="color:${it.c}">${CC.icon(it.i)}</span><div><div class="si-t">${it.t}</div><div class="si-s">${it.s}</div></div><span class="si-m">${CC.clock(ev.ts)}</span></div>`;

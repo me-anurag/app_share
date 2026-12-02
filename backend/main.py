@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import access, agents, installs, limits, monitor, play, templates, trace
+from . import access, agents, appruntime, installs, limits, monitor, play, runtime, templates, trace
 from .site import BACKGROUNDS as SITE_BACKGROUNDS, BLOCK_TYPES as SITE_BLOCK_TYPES, THEMES as SITE_THEMES
 from .db import BASE_DIR, DB_PATH, MODE, ORG_NAME, UPLOAD_DIR, VOCAB, add_user, dumps, get_db, init_db
 from .spec import (COVER_RE, LOOK_PATTERNS, LOOK_STYLES, check_file, check_value, contrast_with_white, describe_rules,
@@ -573,6 +573,8 @@ def share_app(app_id: int, body: ShareIn, user=Depends(current_user)):
         status = "published" if body.publish and a["status"] == "draft" else a["status"]
         conn.execute("UPDATE apps SET link_access = ?, status = ?, updated_at = datetime('now','localtime') WHERE id = ?",
                      (body.link_access, status, app_id))
+        from . import parts
+        parts.offer(conn, app_id)            # a shared app that passed the Tester becomes a starting point for similar requests
         # let newly added people know (once), so it shows up in their inbox
         new_users = set()
         for e in body.entries:
@@ -1544,7 +1546,7 @@ def agent_build(body: AgentIn, user=Depends(current_user)):
         if body.app_id and not session["app_id"]:
             session["app_id"] = body.app_id
         try:
-            reply, error = agents.run_builder(conn, user, session, body.message), None
+            reply, error = agents.run_build(conn, user, session, body.message), None
         except agents.AgentError as e:
             agents.store_session(conn, session)
             reply, error = None, str(e)
@@ -1791,6 +1793,7 @@ def _db_stats(conn):
         apps.append({"id": a["id"], "title": a["title"], "owner": a["owner"], "status": a["status"], "kind": spec.get("kind"),
                      "window": window_state(spec), "closes_at": spec.get("closes_at"), "slug": a["slug"],
                      "responses": one("SELECT COUNT(*) FROM submissions WHERE app_id = ?", a["id"]),
+                     "records": one("SELECT COUNT(*) FROM records WHERE app_id = ?", a["id"]) if spec.get("kind") in ("app", "program") else None,
                      "audience": len(access.audience(conn, a["id"])), "files": one("SELECT COUNT(*) FROM files WHERE app_id = ?", a["id"]),
                      "shares": [s["name"] for s in access.list_shares(conn, a["id"])][:5] + (["anyone with the link"] if a["link_access"] == "public" else [])})
     return {"users": one("SELECT COUNT(*) FROM users"), "groups": one("SELECT COUNT(*) FROM groups"),
@@ -2014,12 +2017,279 @@ def characters_js():
 
 @app.get("/a/{slug}")
 def app_page(slug: str):
+    with get_db() as conn:
+        row = conn.execute("SELECT spec FROM apps WHERE slug = ?", (slug,)).fetchone()
+    kind = json.loads(row["spec"]).get("kind") if row else None
+    if kind == "program":
+        return page("run.html")             # an app with its own code runs in the sandbox host
+    if kind == "app":
+        return page("appview.html")         # an app built from a blueprint
     return page("app.html")
+
+# --------------------------------------------------------------------------- the runtime: apps that run their own code
+
+def _runner(request):
+    return optional_user(request), getattr(request.state, "did", None) or request.cookies.get(monitor.DEVICE_COOKIE)
+
+
+@app.get("/api/run/{slug}")
+def run_meta(slug: str, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        return runtime.meta(conn, load_app(conn, slug=slug), user, guest)
+
+
+@app.get("/api/run/{slug}/code")
+def run_code(slug: str, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        a = load_app(conn, slug=slug)
+        runtime.who(conn, a, user, guest)
+        return {"html": runtime.program_of(a)["program"]["html"]}
+
+
+@app.get("/api/run/{slug}/data/{name}")
+def run_list(slug: str, name: str, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        return {"records": runtime.list_records(conn, load_app(conn, slug=slug), user, guest, name)}
+
+
+@app.post("/api/run/{slug}/data/{name}")
+def run_add(slug: str, name: str, data: dict, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        out = runtime.add_record(conn, load_app(conn, slug=slug), user, guest, name, data)
+    monitor.bump_live()
+    return out
+
+
+@app.patch("/api/run/{slug}/data/{name}/{rid}")
+def run_edit(slug: str, name: str, rid: int, data: dict, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        out = runtime.edit_record(conn, load_app(conn, slug=slug), user, guest, name, rid, data)
+    monitor.bump_live()
+    return out
+
+
+@app.delete("/api/run/{slug}/data/{name}/{rid}")
+def run_delete(slug: str, name: str, rid: int, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        out = runtime.delete_record(conn, load_app(conn, slug=slug), user, guest, name, rid)
+    monitor.bump_live()
+    return out
+
+
+# --------------------------------------------------------------------------- blueprint apps (backend/appruntime.py)
+
+@app.post("/api/guest/name")
+def guest_set_name(body: dict, request: Request):
+    user, guest = _runner(request)
+    if user:
+        raise HTTPException(400, "Signed-in people use their account's name")
+    with get_db() as conn:
+        return {"name": runtime.set_guest_name(conn, guest, body.get("name"))}
+
+
+def _window_view(w):
+    st = appruntime.window_state(w)
+    return {"state": "open" if st == "open" else st[0], "at": None if st == "open" else st[1], "closes_at": w.get("closes_at")}
+
+
+@app.get("/api/app/{slug}")
+def bp_meta(slug: str, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        a = load_app(conn, slug=slug)
+        bp = appruntime.blueprint_of(a)
+        m = runtime.meta(conn, a, user, guest)
+        role = m["me"]["role"]
+        rank = "guest" if not user else role
+        screens = [s for s in bp["screens"] if rank in s["for"] or (rank == "owner") or (rank == "editor" and "editor" in s["for"])]
+        return {**m, "theme_color": bp["theme_color"], "screens": screens, "data": bp["data"],
+                "states": bp["rules"]["states"], "computed_defs": bp["rules"]["computed"], "people": appruntime.people(conn, a),
+                "can_manage": access.at_least(role if role != "guest" else "submitter", "editor"),
+                "windows": {w["collection"]: _window_view(w) for w in bp["rules"].get("windows", [])},
+                "locale": agents.LOCALE, "currency": agents.CURRENCY}
+
+
+@app.get("/api/app/{slug}/computed")
+def bp_computed(slug: str, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        return appruntime.computed(conn, load_app(conn, slug=slug), user, guest)
+
+
+@app.get("/api/app/{slug}/data/{name}")
+def bp_list(slug: str, name: str, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        return {"records": runtime.list_records(conn, load_app(conn, slug=slug), user, guest, name)}
+
+
+def _bp_write(fn, slug, user):
+    """Run a write on a blueprint app; count it, or count and report the refusal (the rules said no)."""
+    try:
+        out = fn()
+    except HTTPException as e:
+        if e.status_code in (400, 403):
+            monitor.bump("writes_refused")
+            monitor.emit("write_refused", user=user["name"] if user else "A guest", slug=slug, reason=str(e.detail))
+        raise
+    monitor.bump("records_written")
+    monitor.bump_live()
+    return out
+
+
+@app.post("/api/app/{slug}/data/{name}")
+def bp_add(slug: str, name: str, data: dict, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        a = load_app(conn, slug=slug)
+        return _bp_write(lambda: appruntime.add(conn, a, user, guest, name, data), a["title"], user)
+
+
+@app.patch("/api/app/{slug}/data/{name}/{rid}")
+def bp_edit(slug: str, name: str, rid: int, data: dict, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        a = load_app(conn, slug=slug)
+        return _bp_write(lambda: appruntime.edit(conn, a, user, guest, name, rid, data), a["title"], user)
+
+
+@app.delete("/api/app/{slug}/data/{name}/{rid}")
+def bp_delete(slug: str, name: str, rid: int, request: Request):
+    user, guest = _runner(request)
+    with get_db() as conn:
+        out = appruntime.remove(conn, load_app(conn, slug=slug), user, guest, name, rid)
+    monitor.bump_live()
+    return out
+
+
+if not os.environ.get("APPSHARE_NO_SCHEDULERS"):
+    from .db import connect as _connect
+    appruntime.start_scheduler(_connect)     # timed schedules of blueprint apps (no AI)
+
+
 
 
 @app.get("/manage/{app_id}")
 def manage_page(app_id: int):
+    with get_db() as conn:
+        row = conn.execute("SELECT spec FROM apps WHERE id = ?", (app_id,)).fetchone()
+    if row and json.loads(row["spec"]).get("kind") in ("app", "program"):
+        return page("appmanage.html")       # the owner's page of a blueprint app or an app with its own code
     return page("manage.html")
+
+
+# --------------------------------------------------------------------------- the owner's page of a blueprint app
+
+@app.get("/api/apps/{app_id}/versions")
+def app_versions(app_id: int, user=Depends(current_user)):
+    from . import blueprint
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "editor")
+        out = blueprint.versions(conn, app_id)
+        names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM users")}
+        return {"versions": [{**v, "by": names.get(v["by_user"])} for v in out]}
+
+
+class RestoreIn(BaseModel):
+    confirm_data_changes: bool = False
+
+
+@app.post("/api/apps/{app_id}/versions/{version}/restore")
+def app_restore(app_id: int, version: int, body: RestoreIn, user=Depends(current_user)):
+    from . import blueprint
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "editor")
+        row = conn.execute("SELECT spec FROM app_versions WHERE app_id = ? AND version = ?", (app_id, version)).fetchone()
+        if not row:
+            raise HTTPException(404, "No such version")
+        cur, old = json.loads(a["spec"]), json.loads(row["spec"])
+        counts = {r["collection"]: r["n"] for r in conn.execute("SELECT collection, COUNT(*) AS n FROM records WHERE app_id = ? GROUP BY collection", (app_id,))}
+        unsafe = []
+        if cur.get("kind") == "app" and old.get("kind") == "app":
+            unsafe = [c for c in blueprint.data_changes(cur["blueprint"], old["blueprint"], counts) if not c["safe"]]
+        if cur.get("kind") == "app" and old.get("kind") != "app" and sum(counts.values()):    # back to the form: newer records aren't in it
+            unsafe = [{"change": "back to the form: it shows only the responses from before the move", "collection": c, "field": None,
+                       "records": n, "safe": False} for c, n in counts.items() if n]
+        elif cur.get("kind") == "program":       # an older version without a collection hides the records saved in it
+            unsafe = [{"change": "collection not in that version", "collection": c, "field": None, "records": n, "safe": False}
+                      for c, n in counts.items() if n and c not in (old.get("data") or {})]
+        if unsafe and not body.confirm_data_changes:
+            return JSONResponse({"needs_confirmation": True, "changes": unsafe}, status_code=409)
+        _, n = blueprint.restore(conn, app_id, version, user["id"])
+        conn.execute("UPDATE apps SET title = ? WHERE id = ?", (old.get("title") or a["title"], app_id))
+    monitor.emit("app_updated", app_id=app_id, title=a["title"], user=user["name"], by_agent=False)
+    monitor.bump_live()
+    return {"ok": True, "version": n}
+
+
+@app.get("/api/apps/{app_id}/move")
+def app_move_preview(app_id: int, user=Depends(current_user)):
+    """What moving this app onto the new engine would keep, change, or can't do yet. Plain code, no AI."""
+    from . import migrate
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "editor")
+        p = migrate.preview(conn, a)
+        return {k: p[k] for k in ("can", "blocks", "keeps", "changes") if k in p} | ({"tested": p["tested"]} if p.get("tested") else {})
+
+
+@app.post("/api/apps/{app_id}/move")
+def app_move(app_id: int, user=Depends(current_user)):
+    from . import migrate
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "owner")
+        out = migrate.convert(conn, a, user)
+    monitor.bump_live()
+    return out
+
+
+@app.get("/api/apps/{app_id}/tests")
+def app_tests(app_id: int, user=Depends(current_user)):
+    from . import tester
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "editor")
+        return {"report": tester.latest(conn, app_id)}
+
+
+@app.post("/api/apps/{app_id}/tests")
+def app_test_now(app_id: int, user=Depends(current_user)):
+    from . import blueprint, tester
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "editor")
+        spec = json.loads(a["spec"])
+        if spec.get("kind") == "app":
+            report = tester.run(spec["blueprint"], public=True)
+        elif spec.get("kind") == "program":
+            report = tester.run_program(spec)
+        else:
+            raise HTTPException(400, "Forms and sites are checked by the Validator when they are saved")
+        v = conn.execute("SELECT MAX(version) FROM app_versions WHERE app_id = ?", (app_id,)).fetchone()[0]
+        tester.save_report(conn, app_id, v, report)
+        return {"report": tester.latest(conn, app_id)}
+
+
+@app.get("/api/apps/{app_id}/schedules")
+def app_schedules(app_id: int, user=Depends(current_user)):
+    with get_db() as conn:
+        a = load_app(conn, app_id)
+        require(conn, a, user, "editor")
+        spec = json.loads(a["spec"])
+        if spec.get("kind") != "app":
+            return {"schedules": []}
+        last = {r["idx"]: r["ran_at"] for r in conn.execute("SELECT idx, MAX(ran_at) AS ran_at FROM schedule_log WHERE app_id = ? GROUP BY idx", (app_id,))}
+        return {"schedules": [{**s, "last_run": last.get(i)} for i, s in enumerate(spec["blueprint"]["schedules"])]}
+
 
 
 @app.exception_handler(HTTPException)
