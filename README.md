@@ -1,9 +1,10 @@
 # AppShare
 
-Create and share small apps (feedback forms, registrations, polls, slot bookings, requests with approvals,
-RSVPs, submissions) as easily as sharing a doc. You describe the app in plain language (or start from a
-template), a team of agents builds it, and you share it with people, groups, your whole organization, or anyone
-with the link, each with an access level.
+Create and share small apps, for yourself or for others (an expense log, a task board, sign-ups with places,
+requests with approvals, a shared budget, feedback forms, polls, submissions), as easily as sharing a doc. You
+describe the app in plain language (or start from a template), a team of agents builds it as a **blueprint** that
+the platform runs and enforces, plain code tests it as its future users, and you share it with people, groups,
+your whole organization, or anyone with the link, each with an access level.
 
 ## Three workspaces
 
@@ -16,9 +17,16 @@ with the link, each with an access level.
 Pick the workspace in the Control Center (power screen or **Connect phones → Workspace**), or set
 `APPSHARE_MODE=university|office|general`. Each workspace keeps its own data in `data/<workspace>/`.
 
-What any app can do (the agents choose these from your description): anonymous answers, one or many responses
-per person, a total cap and per-option places (slots), results shown never / after answering / always, a status
-workflow with notifications to the requester, open and close dates, file uploads with type and size checks.
+What a **blueprint app** can do (the agents choose these from your description): several kinds of records, each
+with its own sharing rule (only me · each person sees their own · everyone sees all · everyone reads, I write);
+16 field types; checks (also comparing two fields); limits and places per option; stages with who may move them;
+opening times; totals, averages and counts (also per day/week/month/year); screens per role (form, list, table,
+summary, chart, board, calendar, text, one sandboxed custom part); schedules (every day/week/month, when something
+is added or changed, before closing). Every change is a version that can be restored.
+
+**Form apps** (built by the form team) add what blueprints can't yet: anonymous answers, file uploads with type
+and size checks, results shown to respondents, scored quizzes and sites. A form app that uses none of these can be
+moved onto a blueprint from its owner page (same link, every response kept).
 
 Beyond forms:
 
@@ -34,31 +42,44 @@ Beyond forms:
 ## How it works
 
 ```
- You: "assignment portal for 34ML, PDF/DOCX, due Friday"
+ You: "a sign-up for our clean-up: morning or afternoon, 10 places each, closes Friday 8 pm"
           │
           ▼
- Builder agent (Claude + tools) ──► list_groups / search_people   (real org directory)
-          │                     └─► save_app(spec)                 (validated by the engine)
+ Planner (Opus) ──► parts store: a tested app like this?        (start from it if it fits)
+          │
+          ├─► Data agent        collections + who sees which records
+          ├─► Rules agent  ┐    checks, limits, places, stages, totals, opening times
+          ├─► Schedules agent┘  (in parallel) reminders and notices
+          └─► Screens agent     what each person sees (Code agent only for one custom part)
           ▼
- App spec (JSON) ──► Engine: renders the UI, stores responses and files, unique link,
-                     deadline + file-type checks, role-based access
+ save_app ──► Validator (every part, how they fit) ──► Tester (the app used by 6 pretend people)
+          │        a problem goes back to the agent that owns it ◄──┘
           ▼
- Share dialog (pre-filled by the agent) ──► 34ML members see it under "Shared with me"
+ Blueprint saved as version 1 ──► the platform runs it: every write checked on the server,
+                                  totals over what each person may see, schedules as plain code
           ▼
- Insights agent: "who hasn't submitted?" ──► reads responses through tools
+ Share dialog (pre-filled) ──► members use it on their phones
 ```
 
-The agents never write code. They fill in a spec that the engine already knows how to run, which keeps apps
-fast to create and reliable.
+Agents describe apps; they don't program them. Code is written only for one custom screen part (or a whole
+program app when nothing structured fits); it runs in a sandboxed frame with no network and reaches data only
+through the platform, after a static scan and a headless-browser test.
 
 ## The agents
 
 | Agent | When it runs | What it does | Its tools |
 |---|---|---|---|
-| **Builder** (lead) | You ask for an app | Writes a brief, hands it to the build team, saves the result; small edits it does itself | `ask_data_agent`, `ask_design_agent`, `ask_access_agent`, `get_current_app`, `save_app` |
-| **Data** | Asked by the Builder | Designs what the app collects: fields, types, file rules, deadline | `check_fields`, `submit_fields` |
+| **Planner** (lead) | You ask for an app or a change | Decides what the app needs, looks in the parts store, briefs the part agents, saves; hands form-only needs to the form team | `find_parts`, `start_from_part`, `ask_data/rules/schedules/screens_agent`, `list_groups`, `search_people`, `get_current_app`, `save_app`, `use_form_team` |
+| **Data agent** | Briefed first | Collections, fields and each collection's sharing rule | `get_draft`, `check_data`, `submit_data` |
+| **Rules agent** | After the data | Checks, limits, places, stages and who moves them, calculations, opening times | `get_draft`, `check_rules`, `submit_rules` |
+| **Schedules agent** | After the data (with Rules) | What happens on its own: on time, on a change, before closing | `get_draft`, `check_schedules`, `submit_schedules` |
+| **Screens agent** | After data and rules | What each kind of person sees, from standard parts | `get_draft`, `check_screens`, `submit_screens`, `find_custom_parts`, `ask_code_agent` |
+| **Code agent** | Asked by the Screens agent | One custom part, browser-tested, sandboxed | `test_part`, `submit_part` |
+| **Builder** (form team lead) | Files, anonymous answers, quizzes, sites | Writes a brief, hands it to the form team, saves the result | `ask_data_agent`, `ask_design_agent`, `ask_access_agent`, `ask_site_agent`, `ask_program_agent`, `get_current_app`, `save_app` |
+| **Data** (form team) | Asked by the Builder | Designs what a form collects: fields, types, file rules, deadline | `check_fields`, `submit_fields` |
 | **Design** | Asked by the Builder | Designs how it reads and looks: title, instructions, wording, order, colour (checks contrast) | `get_fields`, `check_color`, `submit_design` |
 | **Access** | Asked by the Builder | Finds the real groups/people and proposes roles | `list_groups`, `search_people`, `submit_access` |
+| **Program agent** | Asked by the Builder | A whole app as sandboxed code, with a sharing rule per collection | `test_program`, `submit_program` |
 | **Insights** | The owner asks a question | Answers questions about responses | `get_overview`, `list_responses`, `list_missing` |
 | **Review** | After every submission (background) | Reads the file and answers, flags empty / wrong / copied work for the owner | `get_assignment`, `read_submission`, `compare_with_others`, `submit_review` |
 | **Reminder** | 24 h and 2 h before a deadline, or **Remind now** | Reminds only the people who haven't submitted (in-app notification) | `get_overview`, `list_missing`, `send_reminders` |
@@ -72,10 +93,16 @@ the person's own permissions; other people's text reaches it as fenced data; it 
 Automations it helps set up (reminders on a schedule, a summary, a note at N responses) run as plain code with limits,
 stop when the app closes, and are listed with on/off switches.
 
-Data and Access work in parallel; Design starts as soon as Data's fields are ready. The specialists run on a
-faster model (`APPSHARE_SPECIALIST_MODEL`, default `claude-haiku-5-5`); the Builder and Insights use
-`APPSHARE_MODEL` (default `claude-opus-5-5`). The **Validator** is plain code, not an agent: it checks every app
-before it is saved, and the agents' own check tools use it too.
+In the Planner team, Rules and Schedules work in parallel; in the form team, Data and Access do, and Design starts
+as soon as Data's fields are ready. The part agents and specialists run on a faster model
+(`APPSHARE_SPECIALIST_MODEL`, default `claude-haiku-5-5`); the Planner, the Builder and Insights use `APPSHARE_MODEL`
+(default `claude-opus-5-5`). `APPSHARE_BUILD_LEAD` picks the lead (`planner`, the default, or `builder`).
+
+The **Validator** and the **Tester** are plain code, not agents. The Validator checks every part of an app and how
+the parts fit; the Tester builds a private copy of the app with six pretend people (creator, editor, two members,
+viewer, guest) and checks sharing, rules, stages, limits, calculations and schedules, derived from the blueprint
+itself (about 0.02 s, no AI). Every failure is sent back to the agent that owns that part. The **parts store** keeps
+the structure (never the records) of shared apps that passed the Tester, as starting points for similar requests.
 
 **Roles:** owner, editor (change and share), viewer (see responses), submitter (fill in). Share with a person,
 a group, or anyone in the organization who has the link.
@@ -96,9 +123,9 @@ It has three modes:
 |---|---|
 | **Live server** | Animated server: phones and laptops on the left, a firewall, a 4-blade server rack (web, auth, engine, AI) with LEDs and fans, and the database, file storage, agents and Claude cloud. Every real request travels as a glowing packet; blocked uploads and denied access flash red. A QR code lets phones connect. |
 | **Monitor** | What the server tracks: devices online, uptime, requests per minute (stacked by type, with hover and a table view), connected devices, apps with response progress, security blocks, agent calls and tokens, busiest endpoints, and a live request log with filters. |
-| **Agent theater** | The Builder and Insights agents as animated robots: thinking with Claude, using tools (directory cards, the app blueprint assembling field by field), the Validator stamping VALID or REJECTED, and the reply — with a plain-language narration and a step timeline. |
+| **Agent theater** | Each build as an assembly line of animated agents: the Planner, the Data agent, the Rules and Schedules agents side by side, the Screens agent (and the Code agent), then the Validator + Tester stamping PASSED or sending a part back to the agent that owns it; the form team, Insights, Review and Reminder have their own lines — with a plain-language narration and a step timeline. |
 
-**Rehearsal:** "Rehearsal traffic" (Live) and "Builder/Insights demo" (Agent theater) play pretend data so you
+**Rehearsal:** "Rehearsal traffic" (Live) and the recorded builds in the Agent theater ("Build (Planner team)", "Build (form team)", Review, Reminder, Insights) play pretend data so you
 can show the animations without phones or an API key. Both are clearly labelled as simulations and never
 change the Monitor numbers.
 
@@ -160,7 +187,12 @@ After changing files in `frontend/`, bump `VERSION` in `frontend/sw.js` so insta
 
 | Path | What it does |
 |---|---|
-| `backend/agents.py` | The build team, Insights, Review and Reminder: prompts, tools, the shared tool loop (parallel hand-offs) |
+| `backend/planner.py` | The Planner team: the Planner, the Data, Rules, Schedules and Screens agents, the Code agent |
+| `backend/blueprint.py` · `backend/appruntime.py` | The blueprint and its Validator, versions, safe data changes · runs blueprint apps (rules, stages, totals, opening times, schedules) |
+| `backend/tester.py` | Tests an app as its people before it is saved; reports by the agent that owns each part |
+| `backend/runtime.py` · `program_agent.py` · `sandbox_test.py` | Records and sharing rules for apps with their own code · the Program agent · the headless-browser test |
+| `backend/migrate.py` · `backend/parts.py` | Moving form apps onto blueprints · the parts store |
+| `backend/agents.py` | The form team, Insights, Review and Reminder: prompts, tools, the shared tool loop (parallel hand-offs) |
 | `backend/assistant.py` | The Assistant: its tools, cards, Confirm, and the automations scheduler |
 | `backend/site.py` · `backend/play.py` | Sites (blocks, themes) · quizzes, live host mode and party lights |
 | `backend/filetext.py` | Reads PDF / DOCX text and detects copied files for the Review agent |
@@ -171,7 +203,7 @@ After changing files in `frontend/`, bump `VERSION` in `frontend/sw.js` so insta
 | `backend/seed.py` | Demo people, groups, apps and responses for each workspace |
 | `backend/templates.py` | Ready-made templates per workspace (8 university, 8 office, 6 general) |
 | `backend/monitor.py` | Live monitor: requests, devices, agent steps, streamed to the Control Center |
-| `frontend/` | Phone-first PWA: Home / Create / Inbox (`index.html`), the app renderer people answer (`app.html`), the owner page with Summary, Responses, Ask and Edit (`manage.html`) |
+| `frontend/` | Phone-first PWA: Home / Create / Inbox (`index.html`), the form app people answer (`app.html`) and its owner page (`manage.html`), the blueprint app page (`appview.html`) and its owner page (`appmanage.html`: Overview with the Tester, Data, Changes with versions, Schedules), the sandbox host for apps with their own code (`run.html`) |
 | `launcher/control.py` | Control Center backend: start/stop the server, logs, addresses, QR codes, https tunnel (Tailscale / cloudflared / ngrok) |
 | `launcher/ui/` | Control Center screens: `live.js`, `monitor.js`, `theater.js`, `flow.js` (each agent's from / input / did / output / to), `evaluation.js`, rehearsal data in `sim.js` |
 
@@ -192,7 +224,8 @@ python -m evals.run --mode fake                    # harness self-test: no API, 
 python -m evals.run --mode live --estimate         # cost estimate from real measured runs
 python -m evals.run --mode live --yes              # real agents (≈ $1.20); records every reply
 python -m evals.run --mode replay --from data\evals\<live run>   # reproduce a live run free, no API key
-python -m tests.run_all                            # every offline test suite, one command (the regression gate)
+python -m tests.run_all                            # every offline test suite (23 suites, 552 checks), one command
+python -m evals.factory_eval --estimate | --live --yes   # the Planner team on requests with exact checks per agent
 python -m evals.safety --mode fake | live --yes    # prompt-injection and chat attacks, guardrails off vs on (live ≈ $0.80)
 python -m evals.review_eval --mode fake | live --yes   # Review agent accuracy + fairness across names (live ≈ $0.05)
 python -m evals.heldout                            # the injection scanner on attacks it was never tuned on

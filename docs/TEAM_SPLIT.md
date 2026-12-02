@@ -54,7 +54,10 @@ Two members, one project. Every file has exactly one owner. The owner can explai
 ### A. The agents: the heart of the project
 | File | What it is |
 |---|---|
-| `backend/agents.py` | The build team (Builder on Opus, specialists on Haiku) and Insights; the agent loop, sessions, retries |
+| `backend/planner.py` | The Planner team (Planner on Opus; Data, Rules, Schedules, Screens and Code agents on Haiku) |
+| `backend/blueprint.py`, `appruntime.py`, `tester.py` | The blueprint and its Validator, the runtime that enforces it, the Tester (plain code) |
+| `backend/migrate.py`, `parts.py`, `runtime.py`, `program_agent.py` | Moving form apps, the parts store, apps with their own code |
+| `backend/agents.py` | The form team (Builder on Opus, specialists on Haiku) and Insights; the agent loop, sessions, retries |
 | `backend/assistant.py` | The Assistant: read tools; `prepare_*` tools that only make cards; Confirm checks everything again; conversations saved in `assistant_log`; automations (no AI when they run) |
 | `backend/providers.py` | Claude / Groq / a mix of the two, per agent |
 | `backend/limits.py` | Daily cost budget, rate limits, alerts |
@@ -62,7 +65,7 @@ Two members, one project. Every file has exactly one owner. The owner can explai
 ### B. The engine: specs, not generated code
 | File | What it is |
 |---|---|
-| `backend/spec.py` | The spec contract and the plain-code Validator (agents never write code) |
+| `backend/spec.py` | The form spec contract and its plain-code Validator |
 | `backend/play.py`, `backend/site.py` | Rules for quizzes and Sites (the logic; how they look is Aniket's) |
 | `backend/db.py` | SQLite schema; the three workspace modes |
 | `backend/main.py` | The API server: every endpoint, the scheduler |
@@ -92,7 +95,7 @@ An examiner can ask either of you. Each of you needs to explain these in two or 
 2. **Why specs and not code:** the Validator checks every spec in plain code, so a bad model output can't break or attack the app.
 3. **"The AI prepares, the person confirms":** the Assistant has no tool that acts. Confirm re-checks everything.
 4. **Safety in one line each:** the injection scanner, no emails sent to the AI, the cost budget, traces.
-5. **The headline results:** the Assistant scored 11/11 tasks (58/58 checks), the evaluations replay identically, and the test gate has 14 suites and 328 checks.
+5. **The headline results:** the Assistant scored 11/11 tasks (58/58 checks), the evaluations replay identically, the test gate has 23 suites and 552 checks, and the live check of the Planner team found six defects that were then fixed.
 6. **The architecture:** phone PWA → FastAPI + SQLite → agents (Claude) → Validator → engine; plus the Control Center.
 
 ---

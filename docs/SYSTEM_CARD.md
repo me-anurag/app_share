@@ -1,5 +1,8 @@
 # AppShare — system card and evaluation report
 
+> **Note (December 2026).** This system card was generated from the first evaluation, of the form team (the Builder and its specialists). Since then the default build team is the Planner team, which writes blueprints that a Tester checks before saving; its live check and the factory evaluation are described in `docs/EVALUATION_EXPLAINED.pdf` and in chapter 7 of the project report. The offline gate is now 23 suites and 552 checks.
+
+
 Generated 2026-11-27 10:24 by `python -m evals.system_card` from the result files in `data/evals/`.
 Every number below is read from a measured result; nothing is typed by hand. Costs are **calculated** from measured
 token counts × published per-token prices, not taken from a bill.

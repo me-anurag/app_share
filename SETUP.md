@@ -34,7 +34,7 @@ Without a key everything works except building apps with AI and the Assistant.
 ```
 python -m tests.run_all
 ```
-You should see **ALL SUITES PASSED** with 14 suites.
+You should see **ALL SUITES PASSED** with 23 suites (552 checks).
 
 To run the evaluations for free (this replays recorded runs):
 ```

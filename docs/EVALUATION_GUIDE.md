@@ -1,5 +1,8 @@
 # AppShare — Evaluation guide
 
+> **Note (December 2026).** This guide describes the first evaluation, of the form team (the Builder and its specialists), and stays accurate for it. The Planner team (the default build team since December), its live check with real models and the factory evaluation are covered in `docs/EVALUATION_EXPLAINED.pdf` and chapter 7 of the project report. The offline gate is now 23 suites and 552 checks.
+
+
 **Evaluation, Safety and Deployment of LLM and Agentic Systems — what was measured, what every term means, how each value is calculated, and what is still to do.**  Generated 27 November 2026, 10:24 by `python -m evals.eval_guide`.
 
 > Every number in this guide is read from a measured result file in `data/evals/` (or the price table in `backend/trace.py`). None is typed by hand. Results from the harness self-test (a scripted stand-in model) are labelled as such and are never presented as agent quality. Costs are **calculated** (measured tokens × published prices), not taken from a bill.

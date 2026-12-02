@@ -24,13 +24,23 @@ terms. The Groq key is sent only in the request's Authorization header; it is ne
 
 | Agent | Sent to the API | Personal data in it | Never sent |
 |---|---|---|---|
-| **Builder** | The owner's request and earlier messages in that conversation; the specialists' results; for edits, the app's current spec and who it is shared with | The owner's request text; names of groups/people the app is shared with | Email addresses, responses, files, other apps |
+| **Planner** | The owner's request and earlier messages in that conversation; the part agents' sections; summaries of similar stored apps (structure only); for changes, the app's current blueprint and who it is shared with; the Validator's and Tester's problem lists | The owner's request text; names of groups/people the app is shared with | Email addresses, records people saved, files, other people's apps' data |
+| **Data, Rules, Schedules, Screens agents** | The Planner's brief; the draft blueprint (structure only) | Only what the owner typed | Directory, records, responses |
+| **Code agent** | The Screens agent's brief; the shape of the collections it may use (names, field types, sharing rule) | None | Records, directory |
+| **Builder** (form team) | The owner's request and earlier messages in that conversation; the specialists' results; for edits, the app's current spec and who it is shared with | The owner's request text; names of groups/people the app is shared with | Email addresses, responses, files, other apps |
 | **Data** | The Builder's brief | Only what the owner typed | Directory, responses |
 | **Design** | The brief; the Data agent's field list | None beyond the brief | Directory, responses |
 | **Access** | The brief; the workspace's group list (names, kinds, member counts); people-search results | **Names and job titles**, each with an internal reference (`u12`) | **Email addresses** |
 | **Insights** | App overview; responses (answers, time, status); who hasn't responded | Normal apps: respondents' **names, groups and answers**. Anonymous apps: answers only, dates only, generic file names | Email addresses, file contents, exact times on anonymous apps |
 | **Review** | The assignment; one submission's answers; **up to 3,500 characters of text from each uploaded file**; similarity results against classmates | The submitter's name (or "An anonymous respondent"); classmates' names when a copy is found (normal apps only); the file text | Email addresses, the files' bytes, file names on anonymous apps |
 | **Reminder** | App overview; the people who haven't responded | **Names**, each with an internal reference; the server turns references back into people | **Email addresses** |
+
+## The Tester and the parts store
+
+The Tester never uses real records: it builds a private in-memory copy of the app with pretend people and sample
+values, and makes no AI call. The parts store keeps only the structure of shared apps (collections, fields, rules,
+screens, schedules) and of tested custom parts, never records, people or who an app is shared with, and only the
+Planner (through `find_parts`) reads it, as summaries. A part is deleted with its app.
 
 ## Never sent
 
