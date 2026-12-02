@@ -1050,3 +1050,15 @@ div.fl-step { padding: .5rem .6rem; }
 .fl-hr { color: var(--ink-3); margin-top: .1rem; word-break: break-word; }
 .fl-go { border: 1px solid var(--rule-2); background: var(--surface-3); color: var(--accent-ink); border-radius: 99px; padding: .05rem .55rem; font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; }
 .fl-go:hover { border-color: var(--accent); }
+
+/* Evaluation: the factory (Planner team) panel */
+.ev-fx-top { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin: .4rem 0 .9rem; }
+.ev-fx-big b { display: block; font-size: 2rem; line-height: 1; }
+.ev-fx-big span { font-size: .82rem; color: var(--muted, #a9a69c); }
+.ev-fx-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+@media (max-width: 900px) { .ev-fx-grid { grid-template-columns: 1fr; } }
+.ev-fx-t { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.ev-fx-t th, .ev-fx-t td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); }
+.ev-fx-t td.bad { color: #f0a49b; font-weight: 600; }
+.ev-fx-list { list-style: none; padding: 0; margin: .9rem 0 .5rem; display: grid; gap: 4px; font-size: .86rem; }
+.ev-fx-list .ok { color: #7fd67f; } .ev-fx-list .bad { color: #f0a49b; }

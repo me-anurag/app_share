@@ -30,6 +30,7 @@ SUITES = [
     ("test_tester", "The Tester passes good apps and catches faults put in on purpose (blueprint and platform)"),
     ("test_migrate", "Moving form apps onto blueprints: same link, every response, deadlines and reminders; going back"),
     ("test_parts", "The parts store: tested shared apps as starting points; only what differs is briefed; custom parts reused"),
+    ("test_factory_eval", "The factory evaluation's own checks: real-built apps pass, a copy broken in one part fails that agent's check"),
     ("test_runtime", "Apps that run their own code: sharing rules per collection, guests, drafts, the sandbox"),
     ("test_proof", "The proof tools: fingerprints catch edits, reproduce catches changes, examiner tasks fail when wrong"),
     ("test_limits", "Cost budget, rate limits, alerts"),

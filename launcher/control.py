@@ -793,7 +793,24 @@ def eval_summary():
     S["reproduce"] = proof._load(os.path.join(proof.EV, "reproduce.json"))
     S["history"] = proof.history()
     S["job"] = EVAL_JOB.view()
+    S["factory"] = _factory_runs()
     return S
+
+
+def _factory_runs(limit=5):
+    """The factory evaluation's runs (the Planner team on real or made-up requests), newest first."""
+    d = os.path.join(ROOT, "data", "evals")
+    out = []
+    for name in sorted((n for n in (os.listdir(d) if os.path.isdir(d) else []) if n.startswith("factory-")), reverse=True)[:limit]:
+        try:
+            R = json.load(open(os.path.join(d, name, "results.json"), encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out.append({"folder": "data/evals/" + name, "meta": R["meta"], "summary": R["summary"],
+                    "builds": [{"case": r["case"], "repeat": r["repeat"], "success": r["success"], "route": r["route"], "secs": r["secs"], "cost": r["cost"],
+                                "missed": [x["name"] + (f" ({x['detail']})" if x["detail"] else "") for x in r["checks"] + r["use"] if not x["ok"]]}
+                               for r in R["results"]]})
+    return out
 
 
 @app.get("/api/eval/evidence")
@@ -864,6 +881,8 @@ def eval_job(body: EvalJobIn):
             bad = [f"{r['case']} {r['variant']}" for r in R["results"] if not r["success"]]
             return {"folder": "data/evals/" + d[-1], "runs": len(R["results"]), "caught": bad}
         return _start_eval("selftest", EVAL_COMMANDS["selftest"], after)
+    if body.kind == "factory-checks":
+        return _start_eval("factory-checks", [sys.executable, "-X", "utf8", "-m", "tests.test_factory_eval"], lambda code, new: {"ok": code == 0})
     if body.kind == "tests":
         def after(code, new):
             T = proof._load(os.path.join(proof.EV, "tests.json"))

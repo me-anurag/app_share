@@ -1,0 +1,608 @@
+{
+ "D1-expenses": {
+  "title": "My Expenses",
+  "spec": {
+   "title": "My Expenses",
+   "description": "Log expenses in ₹ by category, see totals per category and month, with a weekly Sunday 7 pm reminder.",
+   "kind": "app",
+   "theme_color": "#c4471a",
+   "allow_edit_after_submit": true,
+   "confirmation_message": "Thanks! Your response has been recorded.",
+   "anonymous": false,
+   "responses_per_person": "one",
+   "max_responses": null,
+   "show_results": "never",
+   "ai_review": true,
+   "statuses": [],
+   "opens_at": null,
+   "closes_at": null,
+   "fields": [],
+   "look": {
+    "style": "classic",
+    "pattern": "dots"
+   },
+   "blueprint": {
+    "title": "My Expenses",
+    "description": "Log expenses in ₹ by category, see totals per category and month, with a weekly Sunday 7 pm reminder.",
+    "data": {
+     "expenses": {
+      "about": "Personal expense log: each spending entry with amount, category, date and an optional note.",
+      "sharing": "solo",
+      "fields": {
+       "amount": {
+        "type": "money",
+        "label": "Amount (INR)",
+        "required": true,
+        "min": 0.01
+       },
+       "category": {
+        "type": "choice",
+        "label": "Category",
+        "required": true,
+        "options": [
+         "Food",
+         "Travel",
+         "Rent",
+         "Other"
+        ]
+       },
+       "date": {
+        "type": "date",
+        "label": "Date",
+        "required": true,
+        "default": "today"
+       },
+       "note": {
+        "type": "text",
+        "label": "Note",
+        "required": false
+       }
+      }
+     }
+    },
+    "rules": {
+     "computed": {
+      "total_by_category": {
+       "collection": "expenses",
+       "aggregate": "sum",
+       "label": "Total spent per category (INR)",
+       "field": "amount",
+       "group_by": "category"
+      },
+      "total_by_month": {
+       "collection": "expenses",
+       "aggregate": "sum",
+       "label": "Total spent per month (INR)",
+       "field": "amount",
+       "group_by": "date",
+       "period": "month"
+      }
+     },
+     "checks": [
+      {
+       "collection": "expenses",
+       "must": {
+        "field": "amount",
+        "op": ">",
+        "value": 0
+       },
+       "message": "Amount must be more than 0."
+      }
+     ],
+     "limits": [],
+     "states": [],
+     "windows": []
+    },
+    "screens": [
+     {
+      "id": "add",
+      "title": "Add expense",
+      "for": [
+       "owner"
+      ],
+      "parts": [
+       {
+        "type": "form",
+        "title": "Add expense",
+        "collection": "expenses",
+        "fields": [
+         "amount",
+         "category",
+         "date",
+         "note"
+        ],
+        "button": "Save expense"
+       }
+      ]
+     },
+     {
+      "id": "expenses",
+      "title": "Expenses",
+      "for": [
+       "owner"
+      ],
+      "parts": [
+       {
+        "type": "list",
+        "collection": "expenses",
+        "fields": [
+         "amount",
+         "category",
+         "date",
+         "note"
+        ],
+        "sort": {
+         "field": "date",
+         "desc": true
+        },
+        "can_edit": true
+       }
+      ]
+     },
+     {
+      "id": "summary",
+      "title": "Summary",
+      "for": [
+       "owner"
+      ],
+      "parts": [
+       {
+        "type": "summary",
+        "computed": [
+         "total_by_category",
+         "total_by_month"
+        ]
+       }
+      ]
+     }
+    ],
+    "schedules": [
+     {
+      "when": {
+       "every": "week",
+       "at": "19:00",
+       "day": "sunday"
+      },
+      "do": {
+       "action": "notify",
+       "who": "owner",
+       "message": "Log any expenses you missed this week."
+      }
+     }
+    ],
+    "theme_color": "#c4471a"
+   }
+  }
+ },
+ "D2-loans": {
+  "title": "Book Club Equipment Lending",
+  "spec": {
+   "title": "Book Club Equipment Lending",
+   "description": "",
+   "kind": "app",
+   "theme_color": "#c4471a",
+   "allow_edit_after_submit": true,
+   "confirmation_message": "Thanks! Your response has been recorded.",
+   "anonymous": false,
+   "responses_per_person": "one",
+   "max_responses": null,
+   "show_results": "never",
+   "ai_review": true,
+   "statuses": [],
+   "opens_at": null,
+   "closes_at": null,
+   "fields": [],
+   "look": {
+    "style": "classic",
+    "pattern": "dots"
+   },
+   "blueprint": {
+    "title": "Book Club Equipment Lending",
+    "description": "",
+    "data": {
+     "requests": {
+      "about": "Book club equipment loan requests. Each member asks to borrow a projector, speaker or camera for a set period; the owner approves or rejects each one, and marks it Returned when the item comes back.",
+      "sharing": "collect",
+      "fields": {
+       "item": {
+        "type": "choice",
+        "label": "Item to borrow",
+        "required": true,
+        "options": [
+         "Projector",
+         "Speaker",
+         "Camera"
+        ]
+       },
+       "from_date": {
+        "type": "date",
+        "label": "From date",
+        "required": true
+       },
+       "to_date": {
+        "type": "date",
+        "label": "To date",
+        "required": true
+       },
+       "reason": {
+        "type": "text",
+        "label": "Reason for borrowing",
+        "required": true
+       },
+       "status": {
+        "type": "choice",
+        "label": "Status",
+        "required": true,
+        "options": [
+         "Pending",
+         "Approved",
+         "Rejected",
+         "Returned"
+        ],
+        "default": "Pending"
+       },
+       "decision_note": {
+        "type": "text",
+        "label": "Decision note",
+        "required": false
+       }
+      }
+     }
+    },
+    "rules": {
+     "computed": {
+      "items_out_now": {
+       "collection": "requests",
+       "aggregate": "count",
+       "label": "Items out right now",
+       "where": {
+        "all": [
+         {
+          "field": "status",
+          "op": "=",
+          "value": "Approved"
+         }
+        ]
+       }
+      }
+     },
+     "checks": [
+      {
+       "collection": "requests",
+       "must": {
+        "field": "to_date",
+        "op": ">=",
+        "other": "from_date"
+       },
+       "message": "The to date must be on or after the from date."
+      }
+     ],
+     "limits": [],
+     "states": [
+      {
+       "collection": "requests",
+       "field": "status",
+       "start": "Pending",
+       "moves": [
+        {
+         "from": "Pending",
+         "to": "Approved",
+         "who": "owner"
+        },
+        {
+         "from": "Pending",
+         "to": "Rejected",
+         "who": "owner"
+        },
+        {
+         "from": "Approved",
+         "to": "Rejected",
+         "who": "owner"
+        },
+        {
+         "from": "Rejected",
+         "to": "Approved",
+         "who": "owner"
+        },
+        {
+         "from": "Approved",
+         "to": "Returned",
+         "who": "owner"
+        }
+       ]
+      }
+     ],
+     "windows": []
+    },
+    "screens": [
+     {
+      "id": "member_request",
+      "title": "Request an item",
+      "for": [
+       "submitter"
+      ],
+      "parts": [
+       {
+        "type": "form",
+        "title": "Request an item to borrow",
+        "collection": "requests",
+        "fields": [
+         "item",
+         "from_date",
+         "to_date",
+         "reason"
+        ],
+        "button": "Send request"
+       }
+      ]
+     },
+     {
+      "id": "member_my_requests",
+      "title": "My requests",
+      "for": [
+       "submitter"
+      ],
+      "parts": [
+       {
+        "type": "list",
+        "collection": "requests",
+        "fields": [
+         "item",
+         "from_date",
+         "to_date",
+         "status",
+         "decision_note"
+        ],
+        "sort": {
+         "field": "_created",
+         "desc": true
+        },
+        "can_edit": true
+       }
+      ]
+     },
+     {
+      "id": "owner_all_requests",
+      "title": "All requests",
+      "for": [
+       "owner"
+      ],
+      "parts": [
+       {
+        "type": "summary",
+        "computed": [
+         "items_out_now"
+        ]
+       },
+       {
+        "type": "board",
+        "collection": "requests",
+        "fields": [
+         "item",
+         "from_date",
+         "to_date",
+         "reason",
+         "status",
+         "decision_note"
+        ],
+        "group_by": "status",
+        "can_edit": true
+       }
+      ]
+     }
+    ],
+    "schedules": [
+     {
+      "when": {
+       "on": "changed",
+       "collection": "requests",
+       "if": {
+        "field": "status",
+        "op": "in",
+        "value": [
+         "Approved",
+         "Rejected"
+        ]
+       }
+      },
+      "do": {
+       "action": "notify",
+       "who": "record_owner",
+       "message": "Your request to borrow {item} from {from_date} to {to_date} has been {status}. Decision note: {decision_note}",
+       "collection": "requests"
+      }
+     }
+    ],
+    "theme_color": "#c4471a"
+   }
+  }
+ },
+ "D3-shifts": {
+  "title": "Book Club Clean-up Sign-up",
+  "spec": {
+   "title": "Book Club Clean-up Sign-up",
+   "description": "Pick a morning or afternoon shift for the community clean-up on Saturday 19 December. 10 places per shift; sign-ups close Friday 18 December at 8 pm.",
+   "kind": "app",
+   "theme_color": "#c4471a",
+   "allow_edit_after_submit": true,
+   "confirmation_message": "Thanks! Your response has been recorded.",
+   "anonymous": false,
+   "responses_per_person": "one",
+   "max_responses": null,
+   "show_results": "never",
+   "ai_review": true,
+   "statuses": [],
+   "opens_at": null,
+   "closes_at": null,
+   "fields": [],
+   "look": {
+    "style": "classic",
+    "pattern": "dots"
+   },
+   "blueprint": {
+    "title": "Book Club Clean-up Sign-up",
+    "description": "Pick a morning or afternoon shift for the community clean-up on Saturday 19 December. 10 places per shift; sign-ups close Friday 18 December at 8 pm.",
+    "data": {
+     "signup": {
+      "about": "One volunteer sign-up for the Saturday 19 December 2026 book club community clean-up. The volunteer who submits is recorded automatically.",
+      "sharing": "collect",
+      "fields": {
+       "name": {
+        "type": "text",
+        "label": "Your name",
+        "required": true
+       },
+       "phone": {
+        "type": "phone",
+        "label": "Phone number (optional)",
+        "required": false
+       },
+       "shift": {
+        "type": "choice",
+        "label": "Which shift can you do?",
+        "required": true,
+        "options": [
+         "Morning",
+         "Afternoon"
+        ]
+       }
+      }
+     }
+    },
+    "rules": {
+     "computed": {},
+     "checks": [],
+     "limits": [
+      {
+       "collection": "signup",
+       "max_per_person": 1
+      },
+      {
+       "collection": "signup",
+       "per_option": {
+        "field": "shift",
+        "places": {
+         "Morning": 10,
+         "Afternoon": 10
+        }
+       }
+      }
+     ],
+     "states": [],
+     "windows": [
+      {
+       "collection": "signup",
+       "closes_at": "2026-12-18T20:00"
+      }
+     ]
+    },
+    "screens": [
+     {
+      "id": "volunteer_signup",
+      "title": "Sign up for the clean-up",
+      "for": [
+       "submitter",
+       "guest"
+      ],
+      "parts": [
+       {
+        "type": "text",
+        "text": "Saturday 19 December 2026, book club community clean-up. Choose one shift. Sign-ups close Friday 18 December at 8 pm."
+       },
+       {
+        "type": "form",
+        "title": "Volunteer sign-up",
+        "collection": "signup",
+        "fields": [
+         "name",
+         "phone",
+         "shift"
+        ],
+        "button": "Sign me up"
+       }
+      ]
+     },
+     {
+      "id": "my_signup",
+      "title": "My sign-up",
+      "for": [
+       "submitter"
+      ],
+      "parts": [
+       {
+        "type": "list",
+        "collection": "signup",
+        "fields": [
+         "name",
+         "phone",
+         "shift"
+        ],
+        "where": {
+         "field": "_by",
+         "op": "=",
+         "value": "me"
+        },
+        "can_edit": true
+       }
+      ]
+     },
+     {
+      "id": "organiser_overview",
+      "title": "All sign-ups by shift",
+      "for": [
+       "owner",
+       "editor"
+      ],
+      "parts": [
+       {
+        "type": "text",
+        "text": "Places: Morning 10 and Afternoon 10 in total. Sign-ups close Friday 18 December at 8 pm."
+       },
+       {
+        "type": "board",
+        "collection": "signup",
+        "fields": [
+         "name",
+         "phone",
+         "shift"
+        ],
+        "group_by": "shift",
+        "can_edit": true
+       },
+       {
+        "type": "table",
+        "collection": "signup",
+        "fields": [
+         "name",
+         "phone",
+         "shift",
+         "_created"
+        ],
+        "sort": {
+         "field": "shift",
+         "desc": false
+        },
+        "can_edit": true
+       }
+      ]
+     }
+    ],
+    "schedules": [
+     {
+      "when": {
+       "before_close": 24,
+       "collection": "signup"
+      },
+      "do": {
+       "action": "notify",
+       "who": "not_yet_added",
+       "message": "Reminder: sign up for the book club clean-up on Saturday 19 December (morning or afternoon shift). Sign-ups close Friday 18 December at 8 pm.",
+       "collection": "signup"
+      }
+     }
+    ],
+    "theme_color": "#c4471a"
+   }
+  }
+ }
+}

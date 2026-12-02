@@ -28,6 +28,7 @@ const Evaluation = (() => {
       </div>
       <div class="ev-trust" id="evTrust"></div>
       <div class="panel ev-job hidden" id="evJob"></div>
+      <div class="panel" id="evFactory"></div>
       <div class="panel ev-details" id="evDetails"></div>
       <div class="ev-cats" id="evCats"></div>
       <div class="panel" id="evExam"></div>
@@ -41,7 +42,7 @@ const Evaluation = (() => {
   async function load() {
     try { S = await CC.api("/api/eval/summary"); }
     catch (e) { $("evCats").innerHTML = `<div class="panel">${E(e.message)}</div>`; return; }
-    trust(); details(); cats(); hist(); job(S.job);
+    trust(); factory(); details(); cats(); hist(); job(S.job);
   }
 
   // ------------------------------------------------------------------ the four proofs
@@ -175,7 +176,7 @@ const Evaluation = (() => {
       if (!j.running) { clearInterval(poll); load(); if (j.kind?.startsWith("examiner")) examResult(j.result); }
     }, 800);
   }
-  const JOBNAME = { reproduce: "Reproducing the live run from its recording", selftest: "Harness self-test", tests: "Offline regression gate",
+  const JOBNAME = { "factory-checks": "Checking the factory evaluation's checks", reproduce: "Reproducing the live run from its recording", selftest: "Harness self-test", tests: "Offline regression gate",
                     examiner: "Your task — the real agents are building it", "examiner-replay": "Re-scoring your task from its recording" };
   function job(j) {
     const el = $("evJob");
@@ -186,6 +187,7 @@ const Evaluation = (() => {
     if (!j.running && r) {
       if (j.kind === "reproduce") res = `${r.identical_runs}/${r.runs} runs and ${r.identical_checks}/${r.checks} checks identical to the earlier scoring`;
       else if (j.kind === "selftest") res = r.caught.length ? `Broken run caught: ${r.caught.join(", ")} · ${r.runs - r.caught.length} correct runs passed` : "The broken run was NOT caught";
+      else if (j.kind === "factory-checks") res = r.ok ? "The factory evaluation's checks are correct: real-built apps pass, broken copies fail the right agent's check" : "A check of the checks failed — see the log";
       else if (j.kind === "tests") res = `${r.checks} checks in ${r.suites} suites · ${r.failed ? r.failed + " failing" : "all pass"}`;
       else res = `${r.success ? "PASS" : "FAIL"} · ${r.checks.filter(c => c.passed).length}/${r.checks.length} checks · ${usd(r.cost_usd)}`;
     }
@@ -193,6 +195,38 @@ const Evaluation = (() => {
         <span class="sub">started ${E(j.started)}</span></div>${res ? `<div class="ev-job-r">${E(res)}</div>` : ""}
       <pre class="ev-log">${E(j.log.join("\n"))}</pre>`;
     const lg = el.querySelector(".ev-log"); lg.scrollTop = lg.scrollHeight;
+  }
+
+  // ------------------------------------------------------------------ the factory: the Planner team on real requests
+  function factory() {
+    const F = S.factory || [], L = F[0];
+    const head = `<div class="panel-head"><div><h2>The factory: the Planner team</h2><p class="sub">Requests built by the Planner and the
+      Data, Rules, Schedules, Screens and Code agents, checked exactly against what each request needs (written before the run), then used by two members.
+      Every miss is counted for the agent that owns that part.</p></div>
+      <button class="btn sm" id="fxChecks">${CC.icon("check")}Check the checks (free)</button></div>`;
+    if (!L) {
+      $("evFactory").innerHTML = head + `<div class="empty-note">Not run yet. Made-up requests (a harness check, labelled synthetic):
+        <code>python -m evals.factory_eval --live --yes</code> (about $0.52). Real requests, once the survey is in:
+        <code>python -m evals.factory_eval --live --yes --source survey --split heldout</code>.</div>`;
+    } else {
+      const s = L.summary, syn = L.meta.source === "dev";
+      $("evFactory").innerHTML = head + `
+        <div class="ev-fx-top"><div class="ev-fx-big"><b>${s.built_correctly} of ${s.builds}</b><span>built correctly · ${Math.round((s.coverage || 0) * 100)}%
+          (95% interval ${Math.round(s.coverage_95[0] * 100)}–${Math.round(s.coverage_95[1] * 100)}%)</span></div>
+          <div class="sub">${syn ? "<b>Synthetic requests</b> — a check of the harness, not the result." : `<b>Real requests</b> · ${E(L.meta.split)} split`}
+            · ${E(L.meta.when)} · ${s.avg_secs} s and ${usd(s.avg_cost)} per build · total ${usd(s.total_cost)}
+            · ${s.saves_sent_back} save(s) sent back by the Validator/Tester · parts reused ${s.parts_reused}</div></div>
+        <div class="ev-fx-grid">
+          <table class="ev-fx-t"><thead><tr><th>Agent</th><th>Builds</th><th>Avg time</th><th>Avg calls</th><th>Avg cost</th></tr></thead><tbody>
+            ${Object.entries(s.agents).sort((a, b) => b[1].cost - a[1].cost).map(([a, v]) => `<tr><td>${E(a)}</td><td>${v.builds}</td><td>${v.avg_s} s</td><td>${v.avg_calls}</td><td>${usd(v.avg_cost)}</td></tr>`).join("")}</tbody></table>
+          <table class="ev-fx-t"><thead><tr><th>Misses by owner</th><th>Checks</th><th>Failed</th></tr></thead><tbody>
+            ${Object.entries(s.defects_by_owner).map(([o, v]) => `<tr><td>${E(o)}</td><td>${v.checks}</td><td class="${v.failed ? "bad" : ""}">${v.failed}</td></tr>`).join("")}</tbody></table>
+        </div>
+        <ul class="ev-fx-list">${L.builds.map(b => `<li><span class="${b.success ? "ok" : "bad"}">${b.success ? "✓" : "✗"}</span> <b>${E(b.case)}</b>${b.repeat ? " #" + (b.repeat + 1) : ""}
+          · ${E(b.route || "not saved")} · ${b.secs} s · ${usd(b.cost)}${b.missed.length ? ` — <span class="sub">${E(b.missed.join("; "))}</span>` : ""}</li>`).join("")}</ul>
+        <div class="sub">From <code>${E(L.folder)}/results.json</code>${F.length > 1 ? ` · ${F.length - 1} earlier run(s) kept` : ""}</div>`;
+    }
+    $("fxChecks").onclick = () => start({ kind: "factory-checks" });
   }
 
   // ------------------------------------------------------------------ the examiner's own task
