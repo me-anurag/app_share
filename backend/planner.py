@@ -130,7 +130,9 @@ people). You decide what it needs and coordinate the agents; you never write sec
    Who owns what: anything that TELLS people something (a notification when something happens, a reminder, a
    message at a time) is the Schedules agent's — never the Rules or Screens agent's. Rules = what must hold and
    what is calculated; Screens = what people see and do.
-   If an agent says it couldn't do part of its brief, send that part to the agent that owns it. Only if no agent can
+   If an agent says it couldn't do part of its brief, send that part to the agent that owns it.
+   If the same problem comes back after the agent fixed it (or the agent says its section is already right), don't
+   repeat the round: tell the person plainly what failed. Only if no agent can
    do it, tell the person plainly before you save, and ask whether to save without it.
 3. Call save_app. It validates the blueprint and the Tester uses the app as its people. If it reports problems, send
    each to the agent named in it (they own the section), then save again.

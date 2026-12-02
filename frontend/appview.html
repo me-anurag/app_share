@@ -195,8 +195,9 @@
   const moves = (c, r) => {
     const s = stateOf[c];
     if (!s) return [];
-    return s.moves.filter(m => m.from === r.data[s.field] &&
+    const ok = s.moves.filter(m => m.from === r.data[s.field] &&
       (m.who === "record_owner" ? r.mine : m.who === "owner" ? role === "owner" : m.who === "guest" ? true : RANK[role] >= RANK[m.who]));
+    return ok.filter((m, i) => ok.findIndex(x => x.to === m.to) === i);       // one button per target, even if listed for several roles
   };
   const acts = (c, r) => {
     const mv = moves(c, r).map(m => `<button class="av-btn small" data-move="${c}:${r.id}:${esc(m.to)}">${esc(m.to)}</button>`).join("");

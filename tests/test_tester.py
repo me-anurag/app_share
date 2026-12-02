@@ -138,6 +138,10 @@ half_ok, _ = tester._try(lambda: appruntime.add(w.conn, w.app(), u, g, "requests
 expect(not bad_ok and good_ok and half_ok, "an end before the start is refused; a later end, or no end yet, is accepted")
 got = appruntime.computed(w.conn, w.app(), *w.who("owner"))["per_month"]["groups"]
 expect(got == {"2027-01": 1, "2027-02": 1}, f"counts per month: {got}")
+dup = copy.deepcopy(COLLECT)                         # the same move listed for the owner AND for editors (written so by a real model)
+dup["rules"]["states"][0]["moves"] = [{"from": "Pending", "to": t, "who": w} for w in ("owner", "editor") for t in ("Approved", "Rejected")]
+r = tester.run(clean(dup))
+expect(r["passed"], "a move listed for both the owner and editors works for both (the runtime once checked only the first)")
 _, errs = blueprint.validate({**copy.deepcopy(loan), "rules": {**loan["rules"], "checks": [{"collection": "requests", "message": "x",
                                                                                             "must": {"field": "end", "op": ">=", "other": "item"}}]}})
 expect(any("can't be compared" in e for e in errs), "comparing a date with a choice is refused by the Validator")

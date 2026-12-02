@@ -273,7 +273,10 @@ def run(bp, public=True):
     # ---- states: start state and who may move
     for st in bp["rules"]["states"]:
         col, field = st["collection"], st["field"]
-        for m in st["moves"]:
+        pairs = list(dict.fromkeys((x["from"], x["to"]) for x in st["moves"]))       # a move may be listed for several kinds of people
+        for frm, to in pairs:
+            m = {"from": frm, "to": to}
+            whos = [x["who"] for x in st["moves"] if x["from"] == frm and x["to"] == to]
             mw = World(copy.deepcopy(_without_limits(bp)), public)
             mlinks = _seed_links(bp, mw, col)
             rule = bp["data"][col]["sharing"]
@@ -298,11 +301,9 @@ def run(bp, public=True):
                     rep.check("rules", f"{col}: '{m['from']}' can be reached", False, f"no allowed path from {st['start']} to {m['from']}")
                     continue
             for key in people:
-                if key == "editor" and m["who"] in ("owner",):
-                    pass
                 pu, pg = mw.who(key)
-                allowed = (key == author) if m["who"] == "record_owner" else (key == "owner") if m["who"] == "owner" else \
-                    True if m["who"] == "guest" else access.at_least(_role(key), m["who"])
+                allowed = any((key == author) if w == "record_owner" else (key == "owner") if w == "owner" else
+                              True if w == "guest" else access.at_least(_role(key), w) for w in whos)
                 snapshot = mw.conn.execute("SELECT data FROM records WHERE id = ?", (r["id"],)).fetchone()[0]
                 ok_move, why = _try(lambda: appruntime.edit(mw.conn, mw.app(), pu, pg, col, r["id"], {field: m["to"]}))
                 rep.check("rules", f"{col}: {key.replace('_', ' ')} {'can' if allowed else 'cannot'} move {m['from']} → {m['to']}",

@@ -266,12 +266,12 @@ def _rules_on_write(conn, a, col, rec, role, user, guest, old=None, record_id=No
         if old is None:
             rec[f] = st["start"]                            # every new record starts in the start state
         elif rec.get(f) != old.get(f):
-            move = next((m for m in st["moves"] if m["from"] == old.get(f) and m["to"] == rec.get(f)), None)
-            if not move:
+            matching = [m for m in st["moves"] if m["from"] == old.get(f) and m["to"] == rec.get(f)]
+            if not matching:
                 raise HTTPException(400, f"{bp['data'][col]['fields'][f]['label']} can't change from {old.get(f)} to {rec.get(f)}")
-            who = move["who"]
-            ok = (record_mine if who == "record_owner" else role == "owner" if who == "owner"
-                  else True if who == "guest" else access.at_least(role if role != "guest" else "submitter", who))
+            # the same move may be listed for several kinds of people: any one of them that fits allows it
+            ok = any(record_mine if m["who"] == "record_owner" else role == "owner" if m["who"] == "owner"
+                     else True if m["who"] == "guest" else access.at_least(role if role != "guest" else "submitter", m["who"]) for m in matching)
             if not ok:
                 raise HTTPException(403, f"You can't move this from {old.get(f)} to {rec.get(f)}")
     for chk in rules["checks"]:
